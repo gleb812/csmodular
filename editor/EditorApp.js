@@ -431,6 +431,7 @@ export class EditorApp {
                     for (const c of group) this.removeComponent(c, /*skipNotify*/ true);
                     this.selectedComponents.clear();
                     this.selectedComponent = null;
+                    if (this.codeViewerWindow) this.codeViewerWindow.updateCode();   // ⭐
                     this.uiManager.showNotification(`🗑️ Removed ${group.length}`);
                 }
             }

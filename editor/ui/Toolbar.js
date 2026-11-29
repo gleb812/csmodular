@@ -106,44 +106,112 @@ export class Toolbar {
 
     async _onImport() {
         const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+        let jsCode = null;
+        let dspCode = null;
+        let moduleName = null;
 
-        let jsCode = null, dspCode = null, name = null;
+        try {
+            if (isTauri) {
+                const { open } = await import('@tauri-apps/plugin-dialog');
+                const { readTextFile } = await import('@tauri-apps/plugin-fs');
+                const { dirname, basename, join } = await import('@tauri-apps/api/path');
 
-        if (isTauri) {
-            const { open } = await import('@tauri-apps/plugin-dialog');
-            const { readTextFile } = await import('@tauri-apps/plugin-fs');
+                const selected = await open({
+                    multiple: false,
+                    filters: [{ name: 'Module JS', extensions: ['js'] }],
+                });
 
-            const selected = await open({
-                multiple: true,
-                filters: [{ name: 'Module', extensions: ['js', 'txt'] }],
-            });
-            if (!selected || selected.length === 0) return;
+                if (!selected) return; // User cancelled selection
 
-            for (const path of selected) {
-                const text = await readTextFile(path);
-                if (path.endsWith('.js')) {
-                    jsCode = text;
-                    name = path.split(/[/\\]/).pop().replace(/\.js$/, '');
-                } else if (path.endsWith('.txt')) {
-                    dspCode = text;
+                jsCode = await readTextFile(selected);
+                moduleName = await basename(selected, '.js');
+
+                // Check for adjacent .txt file in the same directory
+                const dir = await dirname(selected);
+                const txtPath = await join(dir, `${moduleName}.txt`);
+                try {
+                    dspCode = await readTextFile(txtPath);
+                    console.log(`✅ Found adjacent .txt file: ${moduleName}.txt`);
+                    console.log(`📄 DSP code length: ${dspCode.length} chars`);
+                } catch (e) {
+                    console.log(`ℹ️ Adjacent .txt file not found, importing JS panel only`);
+                }
+            } else {
+                // Web environment: multiple file selection since browser cannot read by path
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.js,.txt';
+                input.multiple = true;
+                input.style.display = 'none';
+
+                const files = await new Promise(resolve => {
+                    input.onchange = (e) => resolve(Array.from(e.target.files));
+                    document.body.appendChild(input);
+                    input.click();
+                    setTimeout(() => document.body.removeChild(input), 0);
+                });
+
+                if (files.length === 0) return;
+
+                const jsFile = files.find(f => f.name.toLowerCase().endsWith('.js'));
+                if (!jsFile) {
+                    this.app.uiManager.showNotification('❌ Please select a .js file');
+                    return;
+                }
+
+                jsCode = await jsFile.text();
+                moduleName = jsFile.name.replace(/\.js$/i, '');
+
+                // Look for corresponding .txt file among selected files
+                const expectedTxtName = `${moduleName}.txt`;
+                const txtFile = files.find(f => f.name.toLowerCase() === expectedTxtName.toLowerCase());
+                
+                if (txtFile) {
+                    dspCode = await txtFile.text();
+                    console.log(`✅ Found corresponding .txt file: ${txtFile.name}`);
+                    console.log(`📄 DSP code length: ${dspCode.length} chars`);
+                } else {
+                    console.log(`ℹ️ .txt file not selected or not found, importing JS panel only`);
                 }
             }
-        } else {
-            // Web: input[type=file]
-            // ... (старый код с input.click() и f.text()) ...
-            // Для краткости пропускаю, он у тебя уже есть
-            return; 
-        }
 
-        if (!jsCode) {
-            this.app.uiManager.showNotification('❌ Need .js file');
-            return;
+            // ── VALIDATION ──
+            const { looksLikeHtml, parseModuleDefinition } = await import('../../src/api/libraryStore.js');
+
+            if (looksLikeHtml(jsCode)) {
+                this.app.uiManager.showNotification('❌ Error: File is not valid JS (possibly a Vite HTML fallback)');
+                return;
+            }
+
+            const moduleDef = parseModuleDefinition(jsCode);
+            if (!moduleDef) {
+                this.app.uiManager.showNotification('❌ Error: Module definition not found (export const ... = {...})');
+                return;
+            }
+
+            console.log(`📦 Module parsed: ${moduleDef.type || moduleDef.displayName}`);
+            console.log(`📄 DSP code to restore:`, dspCode ? `${dspCode.length} chars` : 'null');
+
+            // ── SAVE AND LOAD ──
+            const { sanitizeName } = await import('../saveService.js');
+            const safeName = sanitizeName(moduleName || 'ImportedModule');
+
+            const { libraryStore } = await import('../../src/api/index.js');
+            const ok = await libraryStore.saveModule('user', safeName, jsCode, dspCode);
+
+            if (ok) {
+                this.app.uiManager.showNotification(`✅ Module "${safeName}" successfully imported to user library`);
+                // Immediately open it in the editor
+                this.app.restoreModuleFromData(moduleDef, dspCode);
+                this.app._sourceLibrary = 'user';
+            } else {
+                this.app.uiManager.showNotification('❌ Failed to save the imported module');
+            }
+
+        } catch (err) {
+            console.error('Import failed:', err);
+            this.app.uiManager.showNotification(`❌ Import error: ${err.message}`);
         }
-        const { sanitizeName } = await import('../saveService.js');
-        const safeName = sanitizeName(name || 'Imported');
-        const { libraryStore } = await import('../../src/api/index.js');
-        const ok = await libraryStore.saveModule('user', safeName, jsCode, dspCode);
-        if (ok) this.app.uiManager.showNotification(`✅ Imported "${safeName}" → user`);
     }
 
     async _onExport() {

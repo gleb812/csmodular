@@ -60,7 +60,6 @@ export const ComponentRegistry = {
             false,
             opts.infoFunc ?? 0
         ),
-
         serialize: (c) => {
             const out = {
                 componentType: 'Knob',
@@ -74,7 +73,8 @@ export const ComponentRegistry = {
             if (c.max !== undefined && c.max !== 127) out.max = c.max;
             if (c.value !== undefined) out.defaultValue = c.value;
             if (c.mappingTable) out.mappingTable = c.mappingTable;
-            if (c.csoundName) out.csoundName = c.csoundName;    // ⭐ NEW
+            if (c.csoundName) out.csoundName = c.csoundName; 
+            if (c.modulationSourceId) out.modulationSourceId = String(c.modulationSourceId);
             return out;
         },
 
@@ -90,7 +90,8 @@ export const ComponentRegistry = {
             c.relX = d.x;
             c.relY = d.y;
             if (d.mappingTable) c.mappingTable = d.mappingTable; 
-            if (d.csoundName) c.csoundName = d.csoundName;     // ⭐ NEW
+            if (d.csoundName) c.csoundName = d.csoundName; 
+            if (d.modulationSourceId) c.modulationSourceId = String(d.modulationSourceId);
             return c;
         },
 
@@ -125,7 +126,8 @@ export const ComponentRegistry = {
                 defaultValue: c.value ?? 0,
             };
             if (c.mappingTable) out.mappingTable = c.mappingTable;  
-            if (c.csoundName) out.csoundName = c.csoundName;   // ⭐ NEW
+            if (c.csoundName) out.csoundName = c.csoundName;
+            if (c.modulationSourceId) out.modulationSourceId = String(c.modulationSourceId);
             return out;
         },
 
@@ -139,7 +141,8 @@ export const ComponentRegistry = {
             c.relX = d.x;
             c.relY = d.y;
             if (d.mappingTable) c.mappingTable = d.mappingTable;  
-            if (d.csoundName) c.csoundName = d.csoundName;   // ⭐ NEW
+            if (d.csoundName) c.csoundName = d.csoundName;
+            if (d.modulationSourceId) c.modulationSourceId = String(d.modulationSourceId);
             return c;
         },
 

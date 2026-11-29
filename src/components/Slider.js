@@ -156,6 +156,14 @@ export class Slider extends BaseComponent {
                 optionsFrom: 'mappingTables',
                 help: 'Value mapping table (0..127 → real value). Optional.',
             },
+            {
+                key: 'modulationSourceId',
+                label: 'Modulation Input',
+                type: 'select',
+                optionsFrom: 'inputComponents',
+                requiresMapping: true,
+                help: 'Input jack for modulation. Signal scaled ×64 and added before table lookup. Table clamps to 0..127.',
+            },
         ];
     }
 

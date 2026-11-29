@@ -44,6 +44,10 @@ export function showComponentContextMenu(app, component, screenX, screenY) {
             danger: true,
             onClick: () => {
                 app.removeComponent(component);
+                if (app.codeViewerWindow) app.codeViewerWindow.updateCode();
+                if (app.propertiesPanel?.activeTab === 'component') {
+                    app.propertiesPanel._render();
+                }
             },
         },
     ];

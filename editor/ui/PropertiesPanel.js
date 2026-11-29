@@ -628,6 +628,13 @@ export class PropertiesPanel {
                 border: 1px solid #444; border-radius: 3px; color: white;
                 font-size: 12px; box-sizing: border-box;
             `;
+
+            // ⭐ disabled: если поле требует mappingTable, а его нет
+            if (propDef.requiresMapping && !comp.mappingTable) {
+                inputEl.disabled = true;
+                inputEl.title = 'Assign a mapping table first';
+            }
+
             const options = this._getOptionsFor(propDef, comp);
             options.forEach(opt => {
                 const optEl = document.createElement('option');
@@ -857,7 +864,23 @@ export class PropertiesPanel {
             return options;
         }
 
-        // ⭐ NEW: контроллеры и переключалки (всё параметрическое, кроме TextField)
+        if (propDef.optionsFrom === 'inputComponents') {
+            const options = [{ value: '', label: '— None —' }];
+            for (const c of this.app.components) {
+                if (c._isNewDragging) continue;
+                const t = c.constructor.name;
+                if (t !== 'Input') continue;
+                const jt = c._jackType || c.type || 'audio';
+                if (jt !== 'control') continue;   // ⭐ только control
+                const label = c.label || c.ConnectorName || 'In';
+                options.push({
+                    value: String(c.id),
+                    label: `Input ${label} (control) [id=${c.id}]`,
+                });
+            }
+            return options;
+        }
+
         if (propDef.optionsFrom === 'parametricComponents') {
             const options = [{ value: '', label: '— None —' }];
             const PARAM_TYPES = [
@@ -869,7 +892,7 @@ export class PropertiesPanel {
                 if (c._isNewDragging) continue;
                 const t = c.constructor.name;
                 if (!PARAM_TYPES.includes(t)) continue;
-                if (comp && c === comp) continue;   // не сам себя
+                if (comp && c === comp) continue;  
                 options.push({
                     value: String(c.id),
                     label: `${t} #${c.id}`,
@@ -1075,6 +1098,12 @@ export class PropertiesPanel {
             }
             if (propDef.afterChange) propDef.afterChange(comp, comp[propDef.key]);
             this._onSchemaChange();
+
+            // ⭐ Если это mappingTable — перерисовать панель (модуляция могла разблокироваться)
+            if (propDef.key === 'mappingTable') {
+                this._render();
+            }
+
             document.body.removeChild(overlay);
         };
 

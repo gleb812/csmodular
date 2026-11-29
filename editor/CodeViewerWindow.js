@@ -1,5 +1,5 @@
 // editor/CodeViewerWindow.js
-import { getCsoundPorts, isParametric, getCsoundParamName } from './ComponentRegistry.js';
+import { getCsoundPorts, isParametric, getCsoundParamName, getTypeOf } from './ComponentRegistry.js';
 
 const PROTECTED_COLOR = '#7a8a9a';
 const PROTECTED_FLASH_COLOR = 'rgba(244, 68, 68, 0.18)';
@@ -266,9 +266,12 @@ export class CodeViewerWindow {
 
         // bodyStart = конец последнего input-init-блока (или конец header/mapping)
         let bodyStartLine;
-        if (inputEndLine >= 0) bodyStartLine = inputEndLine + 1;
-        else if (mappingEndLine >= 0) bodyStartLine = mappingEndLine + 1;
-        else bodyStartLine = headerEndLine + 1;
+        {
+            const candidates = [headerEndLine];
+            if (inputEndLine >= 0) candidates.push(inputEndLine);
+            if (mappingEndLine >= 0) candidates.push(mappingEndLine);
+            bodyStartLine = Math.max(...candidates) + 1;
+        }
 
         // bodyEnd = начало output-блока (или endop)
         let bodyEndLine;
@@ -742,7 +745,9 @@ export class CodeViewerWindow {
     generateCsoundCode() {
         const module = this.app.module;
         if (!module) return '';
-        const needsVoiceId = module.needsVoiceId === true;   // ⭐ NEW
+
+        const needsVoiceId = module.needsVoiceId === true;
+
         let moduleName = module.title || 'NewModule';
         moduleName = moduleName.replace(/\s/g, '');
         if (moduleName.match(/^[0-9]/)) moduleName = 'M' + moduleName;
@@ -750,17 +755,14 @@ export class CodeViewerWindow {
 
         const components = this.app.components.filter(c => !c._isNewDragging);
 
-        const audioInputs = [];
-        const controlInputs = [];
-        const audioOutputs = [];
+        const audioInputs    = [];
+        const controlInputs  = [];
+        const audioOutputs   = [];
         const controlOutputs = [];
 
         let inputIndex = 0;
         let outputIndex = 0;
 
-        // ⭐ Уникализация Csound-имён джеков:
-        //    по умолчанию In / Out, при csoundName — берём его.
-        //    Если два джека имеют одинаковый csoundName — добавляем суффикс.
         const usedJackNames = new Set();
         const uniqueJackName = (base) => {
             let name = base;
@@ -774,18 +776,17 @@ export class CodeViewerWindow {
 
         const paramComponents = [];
 
+        // ── 1. Обходим компоненты: джеки → порты, остальные → параметры ──
         for (const comp of components) {
             const port = getCsoundPorts(comp);
             if (port) {
                 if (port.dir === 'in') {
                     inputIndex++;
-                    // ⭐ base — ВСЕГДА с большой (In1, Ins, Name)
                     let rawBase = comp.csoundName || `In${inputIndex}`;
                     rawBase = rawBase.charAt(0).toUpperCase() + rawBase.slice(1);
                     const base = uniqueJackName(rawBase);
-                    // varName — ВСЕГДА с маленькой (in1, ins, name)
                     const varName = base.charAt(0).toLowerCase() + base.slice(1);
-                    const entry = { param: `k${base}`, varName };
+                    const entry = { param: `k${base}`, varName, comp };
                     if (port.kind === 'audio') audioInputs.push(entry);
                     else controlInputs.push(entry);
                 } else if (port.dir === 'out') {
@@ -802,39 +803,39 @@ export class CodeViewerWindow {
             }
 
             if (!isParametric(comp)) continue;
-
-            // ⭐ Имя = k + csoundName (fallback Param<id>).
-            //    Стабильно между reorder / add / delete.
-            const base = getCsoundParamName(comp);   // без 'k'
+            const base = getCsoundParamName(comp);
             paramComponents.push({ comp, paramName: `k${base}` });
         }
 
+        // ── 2. Собираем xin-параметры ──
         const allParams = [];
         paramComponents.forEach(({ paramName }) => allParams.push(paramName));
-
-        // ⭐ Xin-параметры джеков — из уже собранных массивов
-        //    (учитывают csoundName через uniqueJackName)
         for (const inp of audioInputs)    allParams.push(inp.param);
         for (const inp of controlInputs)  allParams.push(inp.param);
         for (const out of audioOutputs)   allParams.push(out.param);
         for (const out of controlOutputs) allParams.push(out.param);
 
-        // ⭐ iVoiceId — i-rate вход в конце, если needsVoiceId
         const xinParams = [...allParams];
         if (needsVoiceId) xinParams.push('iVoiceId');
 
         const paramStr = 'k'.repeat(allParams.length) + (needsVoiceId ? 'i' : '');
         const xinStr = xinParams.join(', ');
 
+        // ── 3. Уникальные mapping-таблицы ──
         const uniqueMappings = [];
         const seenMappings = new Set();
         paramComponents.forEach(({ comp }) => {
+            console.log('[CodeGen] param', comp.id,
+                        '| mapping =', comp.mappingTable,
+                        '| modSource =', comp.modulationSourceId,
+                        '| modSource type =', typeof comp.modulationSourceId);
             if (comp.mappingTable && !seenMappings.has(comp.mappingTable)) {
                 seenMappings.add(comp.mappingTable);
                 uniqueMappings.push(comp.mappingTable);
             }
         });
 
+        // ── 4. Сборка кода ──
         let code = '';
 
         if (uniqueMappings.length > 0) {
@@ -842,14 +843,43 @@ export class CodeViewerWindow {
         }
 
         code += `opcode ${moduleName}, 0, ${paramStr}\n`;
-
         if (xinParams.length > 0) {
             code += `${xinStr} xin\n`;
         }
 
+        // ⭐ 1. Читаем входы ПЕРВЫМИ — нужно для модуляции в mapping-блоке
+        for (const inp of audioInputs)   code += `a${inp.varName} zar ${inp.param}\n`;
+        for (const inp of controlInputs) code += `k${inp.varName} zkr ${inp.param}\n`;
+
+        // ⭐ 2. Mapping-таблицы (модуляция + table lookup)
         const mappingLines = [];
         paramComponents.forEach(({ comp, paramName }) => {
             if (!comp.mappingTable) return;
+
+            // Модуляция: control-вход ×64 → прибавить к параметру ДО table lookup
+            if (comp.modulationSourceId != null && comp.modulationSourceId !== '') {
+                const srcId = String(comp.modulationSourceId);
+                const modInputComp = components.find(c => String(c.id) === srcId);
+
+                if (!modInputComp) {
+                    console.warn(`[CodeGen] mod source id=${srcId} not found (component "${comp.id}")`);
+                } else if (getTypeOf(modInputComp) !== 'Input') {
+                    console.warn(`[CodeGen] mod source id=${srcId} is ${getTypeOf(modInputComp)}, not Input`);
+                } else {
+                    // ⭐ Fallback на audioInputs — если в dropdown попал audio-Input
+                    const modEntry =
+                        controlInputs.find(inp => inp.comp === modInputComp) ||
+                        audioInputs.find(inp => inp.comp === modInputComp);
+
+                    if (!modEntry) {
+                        console.warn(`[CodeGen] mod source id=${srcId} is Input but not in controlInputs/audioInputs`);
+                    } else {
+                        mappingLines.push(`    ${paramName} += k${modEntry.varName} * 64`);
+                    }
+                }
+            }
+
+            // Table lookup (сама таблица клампит индекс к 0..127)
             mappingLines.push(`    ${paramName} table ${paramName}, gi${comp.mappingTable}`);
         });
 
@@ -859,15 +889,14 @@ export class CodeViewerWindow {
             code += `    ; ----------------------\n\n`;
         }
 
-        for (const inp of audioInputs) code += `a${inp.varName} zar ${inp.param}\n`;
-        for (const inp of controlInputs) code += `k${inp.varName} zkr ${inp.param}\n`;
-        for (const out of audioOutputs) code += `a${out.varName} init 0\n`;
+        // ⭐ 3. Инициализация выходов
+        for (const out of audioOutputs)   code += `a${out.varName} init 0\n`;
         for (const out of controlOutputs) code += `k${out.varName} init 0\n`;
 
         code += `\n; --- module body ---\n`;
         code += `; Add your DSP code here\n`;
 
-        for (const out of audioOutputs) code += `zaw a${out.varName}, ${out.param}\n`;
+        for (const out of audioOutputs)   code += `zaw a${out.varName}, ${out.param}\n`;
         for (const out of controlOutputs) code += `zkw k${out.varName}, ${out.param}\n`;
 
         code += `endop\n`;
@@ -927,9 +956,12 @@ export class CodeViewerWindow {
         }
 
         let bodyStartLine;
-        if (inputEndLine >= 0) bodyStartLine = inputEndLine + 1;
-        else if (mappingEndLine >= 0) bodyStartLine = mappingEndLine + 1;
-        else bodyStartLine = headerEndLine + 1;
+        {
+            const candidates = [headerEndLine];
+            if (inputEndLine >= 0) candidates.push(inputEndLine);
+            if (mappingEndLine >= 0) candidates.push(mappingEndLine);
+            bodyStartLine = Math.max(...candidates) + 1;
+        }
 
         let bodyEndLine;
         if (outputStartLine >= 0) bodyEndLine = outputStartLine;
@@ -1064,6 +1096,11 @@ export class CodeViewerWindow {
 
     updateCode() {
         const reference = this._buildReferenceStructure();
+        console.log('[updateCode] reference lines:',
+            reference ? reference.lines.length : null,
+            reference ? 'has += : ' + reference.lines.some(l => l.includes('+=')) : '');
+        console.log('[updateCode] current editor.value has += :',
+            this.editor.value.includes('+='));
         if (!reference) {
             const code = this.generateCsoundCode();
             this.codeContent = code;
@@ -1089,25 +1126,81 @@ export class CodeViewerWindow {
             }
         }
 
-        // Тело — массив строк из текущего value (по СТАРЫМ границам)
+       // ⭐ Определяем, можно ли перенести тело по старым индексам.
+        //    Можно, только если header и footer НЕ изменились по длине.
+        const currentLinesArr = currentValue.split('\n');
+        const oldHeaderLen = oldStructure ? oldStructure.bodyStartLine : -1;
+        const oldFooterLen = oldStructure ? (currentLinesArr.length - oldStructure.bodyEndLine) : -1;
+        const newHeaderLen = reference.bodyStartLine;
+        const newFooterLen = reference.lines.length - reference.bodyEndLine;
+
+        const headerSame = oldStructure && oldHeaderLen === newHeaderLen;
+        const footerSame = oldStructure && oldFooterLen === newFooterLen;
+        const canReuseBody = headerSame && footerSame;
+
         let bodyLines;
-        if (oldStructure &&
-            oldStructure.bodyStartLine <= oldStructure.bodyEndLine &&
-            oldStructure.bodyEndLine <= currentValue.split('\n').length) {
-            const currentLines = currentValue.split('\n');
-            bodyLines = currentLines.slice(oldStructure.bodyStartLine, oldStructure.bodyEndLine);
+        if (canReuseBody) {
+            // Безопасно: структура не сдвинулась — берём тело из старого текста
+            bodyLines = currentLinesArr.slice(
+                oldStructure.bodyStartLine,
+                oldStructure.bodyEndLine
+            );
         } else {
-            bodyLines = reference.lines.slice(reference.bodyStartLine, reference.bodyEndLine);
+            // ⭐ Структура сдвинулась — тело из нового эталона (placeholder).
+            bodyLines = reference.lines.slice(
+                reference.bodyStartLine,
+                reference.bodyEndLine
+            );
+
+            // ⭐ Попытка спасти старое тело: только если в нём есть РЕАЛЬНЫЙ код.
+            //    Mapping-строки, разделители и protected-директивы — не реальный код,
+            //    их брать нельзя (они уже есть в reference).
+            if (oldStructure) {
+                const oldBody = currentLinesArr.slice(
+                    oldStructure.bodyStartLine,
+                    oldStructure.bodyEndLine
+                );
+
+                const isProtectedOrPlaceholder = oldBody.every(ln => {
+                    const t = ln.trim();
+                    if (t === '') return true;
+                    if (t === '; --- module body ---') return true;
+                    if (t === '; Add your DSP code here') return true;
+                    // mapping-блок
+                    if (/^;\s*---\s*mapping tables\s*---$/.test(t)) return true;
+                    if (/^;\s*-{2,}$/.test(t)) return true;
+                    if (/^\w+\s+table\s+\w+\s*,\s*gi\w+$/.test(t)) return true;
+                    if (/^\w+\s*\+=\s*\w+\s*\*\s*\d+(?:\.\d+)?$/.test(t)) return true;
+                    // protected-директивы
+                    if (/^(opcode|endop|xin|instr|endin)\b/.test(t)) return true;
+                    if (/^;@\s*map\b/.test(t)) return true;
+                    // jack-инициализация
+                    if (/^\w+\s+zar\s+\w+$/.test(t)) return true;
+                    if (/^\w+\s+zkr\s+\w+$/.test(t)) return true;
+                    if (/^zaw\s+\w+\s*,\s*\w+$/.test(t)) return true;
+                    if (/^zkw\s+\w+\s*,\s*\w+$/.test(t)) return true;
+                    return false;
+                });
+
+                if (!isProtectedOrPlaceholder) {
+                    // В старом теле есть реальный DSP-код — сохраняем
+                    bodyLines = oldBody;
+                }
+            }
         }
 
-        // Склейка: before + body + after
+
         const before = reference.lines.slice(0, reference.bodyStartLine);
-        const after = reference.lines.slice(reference.bodyEndLine);
+        const after  = reference.lines.slice(reference.bodyEndLine);
+        console.log('[updateCode] bodyLines =', JSON.stringify(bodyLines, null, 2));
+        console.log('[updateCode] before    =', JSON.stringify(before, null, 2));
+        console.log('[updateCode] after     =', JSON.stringify(after, null, 2));
         const fullLines = [...before, ...bodyLines, ...after];
         const newCode = fullLines.join('\n');
+        console.log('[updateCode] newCode has += :', newCode.includes('+='));
 
         if (newCode === currentValue) {
-            // Текст не изменился — только обновляем кэш по текущему value
+            console.log('[updateCode] SKIP (no change)');
             const fresh = this._rebuildStructureFromCurrent();
             if (fresh) this._structureCache = fresh;
             return;
