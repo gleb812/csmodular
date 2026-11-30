@@ -29,6 +29,8 @@ import { StickerPropertiesPanel } from './src/ui/StickerPropertiesPanel.js';
 import { releaseSvg } from './src/stickers/svgCache.js';
 import { BottomBar } from './src/ui/BottomBar.js';
 import { MidiManager } from './src/midi/MidiManager.js';
+import { CommandBus } from './src/commands/CommandBus.js';
+import { CommandDock } from './src/ui/CommandDock.js';
 import { VoiceAllocator } from './src/midi/VoiceAllocator.js';
 import { VoiceIndicator } from './src/ui/VoiceIndicator.js';
 import { OscManager } from './src/midi/OscManager.js';
@@ -2653,13 +2655,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.modularSystem = modularSystem;
     window.system = modularSystem;  
 
-    // ⭐ Show splash (if needed) and WAIT for user to close it
-    // было:
-    // const splashPromise = modularSystem.splash.maybeShowOnStartup();
-    // if (splashPromise) await splashPromise;
-    // if (getStartPatchPref() === 'open') { const result = await ... }
-
-    // ⭐ NEW — splash as loading screen
     const splash = modularSystem.splash;
 
     // 1. Показываем splash (locked). Promise резолвится при закрытии — ждём позже.
@@ -2711,21 +2706,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         modularSystem.showNotification(`✅ Demo patch loaded`);
     }
 
-    // ⭐ MIDI: не автостартуем — браузер требует клик пользователя для разрешения.
+    // MIDI: не автостартуем — браузер требует клик пользователя для разрешения.
     // Запуск — через кнопку MIDI в BottomBar.
     modularSystem.midiManager.onStateChange((state, info) => {
         console.log(`[MIDI] state=${state}`, info);
     });
 
-    // ⭐ MIDI → Csound (instr 3 — gkGate/gkNote)
+    // MIDI → Csound (instr 3 — gkGate/gkNote)
     modularSystem.midiManager.onMessage((evt) => {
-        // ⭐ MIDI Clock → BPM (если external)
+        // MIDI Clock → BPM (если external)
         if (evt.status === 0xF8 && modularSystem._bpmSource === 'external') {
             const bpm = modularSystem.midiManager.getMidiClockBpm();
             if (bpm) modularSystem._applyExternalBpm(bpm);
         }
 
-        // ⭐ MIDI CC → выученные контролы
+        // MIDI CC → выученные контролы
         if ((evt.status & 0xF0) === 0xB0) {
             const channel = (evt.status & 0x0F) + 1;
             modularSystem._handleMidiCC(evt.data1, evt.data2, channel);
@@ -2739,13 +2734,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         modularSystem.voiceAllocator?.handleMidiMessage(evt);
     });
 
-    // ⭐ OSC + CSP-bridge
+    // OSC + CSP-bridge
     modularSystem.oscManager = new OscManager();
     modularSystem.oscSettings = new OscSettingsPanel(modularSystem);
     modularSystem.bottomBar._oscSettings = modularSystem.oscSettings;
 
-    // ⭐ Voice allocation
-    // ⭐ Загружаем настройки голосов из localStorage
+    // ⭐ Единый реестр команд. Все транспорты (OSC/HTTP/terminal) идут через него.
+    modularSystem.commandBus = new CommandBus(modularSystem);
+
+    // ⭐ Правый выдвижной терминал
+    modularSystem.commandDock = new CommandDock(modularSystem);
+
+    // Voice allocation
+    // Загружаем настройки голосов из localStorage
     const { VoiceSettingsPanel } = await import('./src/ui/VoiceSettingsPanel.js');
     const voiceCfg = VoiceSettingsPanel.loadConfig();
 
@@ -2774,52 +2775,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         modularSystem.oscManager.connect(url, { silent: true, retry: false }).catch(() => {});
     }
 
-    // ⭐ Управляющие команды /csp/... → UI
+    // ⭐ Все OSC-команды (и HTTP через bridge) → CommandBus.
+    //    Терминал, OSC, кнопки — один реестр. Логика живёт в CommandBus.
     modularSystem.oscManager.onControl((msg) => {
-        try {
-            switch (msg.cmd) {
-                case 'main.reset':
-                    modularSystem.resetEverything();
-                    break;
-                case 'main.new':
-                    modularSystem.resetEverything();
-                    break;
-                case 'main.save':
-                    modularSystem.savePatch(msg.args?.filename);
-                    break;
-                case 'main.load':
-                    modularSystem.loadJsonPatch();
-                    break;
-                case 'main.csound.start':
-                    modularSystem.csoundEngine?.init?.();
-                    break;
-                case 'main.csound.stop':
-                    modularSystem.csoundEngine?.stop?.();
-                    break;
-                case 'module.add':
-                    if (msg.args?.type) {
-                        modularSystem.addNewModule(msg.args.type, msg.args.layer || 'voice');
-                    }
-                    break;
-                case 'module.remove': {
-                    const p = modularSystem.components.find(c => c.jsonId === msg.args?.id);
-                    if (p) modularSystem.removeModule(p);
-                    break;
-                }
-                case 'midi.send':
-                    modularSystem.midiManager?.send(
-                        msg.args.status | 0, msg.args.data1 | 0, msg.args.data2 | 0,
-                    );
-                    break;
-                case 'osc.send':
-                    modularSystem.oscManager.send(msg.args.address, msg.args.args || []);
-                    break;
-                default:
-                    console.log('[csp-cmd] unknown:', msg.cmd);
+        const bus = modularSystem.commandBus;
+        if (!bus) { console.warn('[csp-cmd] CommandBus not ready:', msg); return; }
+        bus.execute(msg.cmd, msg.args || {}).then((res) => {
+            if (!res.ok) {
+                console.warn(`[csp-cmd] ${msg.cmd} failed:`, res.error);
             }
-        } catch (e) {
-            console.error('[csp-cmd] handler error:', e);
-        }
+        });
     });
 
   // Добавляем команды для дебага в консоли
