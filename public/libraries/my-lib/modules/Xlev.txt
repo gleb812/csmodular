@@ -1,0 +1,14 @@
+;@ map CLA001
+opcode Xlev, 0, kkk
+kParam3, kIn1, kOut1 xin
+kin1 zkr kIn1
+
+    ; --- mapping tables ---
+    kParam3 table kParam3, giCLA001
+    ; ----------------------
+kout1 = kin1 * kParam3
+
+; --- module body ---
+; Add your DSP code here
+zkw kout1, kOut1
+endop

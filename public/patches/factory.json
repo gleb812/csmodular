@@ -23,6 +23,14 @@
       "category": "demo",
       "version": "1.0.0",
       "short_description": "Demo patch for FX send"
+    },
+    {
+      "file": "LFO_mod.json",
+      "name": "Filter with LFO",
+      "author": "CsModular",
+      "category": "demo",
+      "version": "1.0.0",
+      "short_description": "Demo patch for LFO+filter"
     }
   ]
 }

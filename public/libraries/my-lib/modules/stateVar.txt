@@ -1,0 +1,22 @@
+;@ map FLTfrq CLA001
+opcode stateVar, 0, kkkkkkk
+kxcf, kxq, kIn1, kHp, kLp, kBp, kBr xin
+
+    ; --- mapping tables ---
+    kxcf table kxcf, giFLTfrq
+    kxq table kxq, giCLA001
+    ; ----------------------
+
+ain1 zar kIn1
+
+
+
+; --- module body ---
+; Add your DSP code here
+ahp,alp,abp,abr statevar ain1, kxcf, kxq
+
+zaw ahp, kHp
+zaw alp, kLp
+zaw abp, kBp
+zaw abr, kBr
+endop

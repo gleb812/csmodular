@@ -7,6 +7,12 @@
       "status": "passable"
     },
     {
+      "name": "BUTTLP",
+      "displayName": "BUTTLP",
+      "category": "filter",
+      "status": "passable"
+    },
+    {
       "name": "CLK",
       "displayName": "CLK",
       "category": "custom",
@@ -16,6 +22,12 @@
       "name": "CVGate",
       "displayName": "CVGate",
       "category": "midi",
+      "status": "passable"
+    },
+    {
+      "name": "FdbkDel",
+      "displayName": "FdbkDel",
+      "category": "custom",
       "status": "passable"
     },
     {
@@ -37,12 +49,6 @@
       "status": "passable"
     },
     {
-      "name": "FdbkDel",
-      "displayName": "FdbkDel",
-      "category": "custom",
-      "status": "passable"
-    },
-    {
       "name": "LEV",
       "displayName": "LEV",
       "category": "control",
@@ -61,12 +67,6 @@
       "status": "passable"
     },
     {
-      "name": "MOOG",
-      "displayName": "MOOG",
-      "category": "custom",
-      "status": "passable"
-    },
-    {
       "name": "MixFour",
       "displayName": "MixFour",
       "category": "mixer",
@@ -77,6 +77,12 @@
       "displayName": "MixFour2",
       "category": "mixer",
       "status": "stable"
+    },
+    {
+      "name": "MOOG",
+      "displayName": "MOOG",
+      "category": "custom",
+      "status": "passable"
     },
     {
       "name": "MultiSaw",
@@ -127,6 +133,12 @@
       "status": "passable"
     },
     {
+      "name": "stateVar",
+      "displayName": "stateVar",
+      "category": "filter",
+      "status": "dev"
+    },
+    {
       "name": "SW",
       "displayName": "SW",
       "category": "custom",
@@ -149,6 +161,12 @@
       "displayName": "VCO",
       "category": "osc",
       "status": "passable"
+    },
+    {
+      "name": "Xlev",
+      "displayName": "Xlev",
+      "category": "control",
+      "status": "stable"
     }
   ]
 }

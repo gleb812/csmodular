@@ -94,7 +94,7 @@ export class CommandDock {
     background: rgba(12,12,16,0.92);
     border: 1px solid var(--dock-accent-25, rgba(0,170,255,0.25));
     border-right: none;
-    border-radius: 8px 0 0 8px;
+    border-radius: 0;
     backdrop-filter: blur(10px);
     box-shadow: -6px 0 20px rgba(0,0,0,0.4);
     transition: width 0.22s ease;
@@ -184,12 +184,12 @@ export class CommandDock {
 
         const logo = document.createElement('span');
         logo.className = 'dock-tab__logo';
-        logo.textContent = 'CSP';     // ← сюда потом логотип
+        logo.textContent = 'PANELS';     // ← сюда потом логотип
         tab.appendChild(logo);
 
         const hint = document.createElement('span');
         hint.className = 'dock-tab__hint';
-        hint.textContent = 'TERM';
+        hint.textContent = 'modular';
         tab.appendChild(hint);
 
         this.element.appendChild(tab);
@@ -213,7 +213,7 @@ export class CommandDock {
 
         const prompt = document.createElement('span');
         prompt.className = 'dock-prompt';
-        prompt.textContent = 'csp>';
+        prompt.textContent = '>';
         inputRow.appendChild(prompt);
 
         this._input = document.createElement('input');
@@ -221,7 +221,7 @@ export class CommandDock {
         this._input.type = 'text';
         this._input.spellcheck = false;
         this._input.autocomplete = 'off';
-        this._input.placeholder = 'help  |  play  |  stop  |  main.state';
+        this._input.placeholder = 'new command or type help';
         this._input.addEventListener('keydown', (e) => this._onKeyDown(e));
         inputRow.appendChild(this._input);
 
