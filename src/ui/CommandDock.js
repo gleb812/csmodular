@@ -2,11 +2,11 @@
 //
 // Правый выдвижной слайдер с терминалом.
 //
-// Свёрнут: вертикальный "корешок" (28px) с логотипом, прижат к правому краю.
+// Свёрнут: вертикальный "корешок" (28px) с логотипом.
 // Развёрнут: панель 360px с логом + строкой ввода.
 //
-// Панель висит над #lower-bar (bottom: 40px), чтобы не перекрывать его.
 // Все команды исполняются через system.commandBus.execute(name, args).
+// Состояние verbose хранится в system._cmdVerbose (дефолт true).
 
 export class CommandDock {
     constructor(system) {
@@ -17,6 +17,9 @@ export class CommandDock {
         this._input = null;
         this._history = [];
         this._histIdx = -1;
+        this._pendingConfirm = null;   // 'new' | null
+
+        if (this.system._cmdVerbose === undefined) this.system._cmdVerbose = true;
 
         this._injectStyles();
         this._build();
@@ -34,7 +37,7 @@ export class CommandDock {
     position: fixed;
     top: 8px;
     right: 0;
-    bottom: 40px;              /* над #lower-bar (он ~28px + margin 8) */
+    bottom: 40px;
     display: flex;
     align-items: stretch;
     z-index: 14500;
@@ -43,7 +46,7 @@ export class CommandDock {
     color: #ddd;
     user-select: none;
     transition: transform 0.22s ease;
-    pointer-events: none;      /* клики только по внутренним элементам */
+    pointer-events: none;
 }
 #command-dock > * { pointer-events: auto; }
 
@@ -85,7 +88,7 @@ export class CommandDock {
     letter-spacing: 2px;
 }
 
-/* --- Панель --- */
+/* --- Панель (прямоугольник, без скругления) --- */
 #command-dock .dock-panel {
     width: 0;
     overflow: hidden;
@@ -176,7 +179,6 @@ export class CommandDock {
         this.element = document.createElement('div');
         this.element.id = 'command-dock';
 
-        // --- корешок ---
         const tab = document.createElement('div');
         tab.className = 'dock-tab';
         tab.title = 'Command terminal (Ctrl+`)';
@@ -184,18 +186,17 @@ export class CommandDock {
 
         const logo = document.createElement('span');
         logo.className = 'dock-tab__logo';
-        logo.textContent = 'PANELS';     // ← сюда потом логотип
+        logo.textContent = 'CSP';
         tab.appendChild(logo);
 
         const hint = document.createElement('span');
         hint.className = 'dock-tab__hint';
-        hint.textContent = 'modular';
+        hint.textContent = 'TERM';
         tab.appendChild(hint);
 
         this.element.appendChild(tab);
         this._tab = tab;
 
-        // --- панель ---
         const panel = document.createElement('div');
         panel.className = 'dock-panel';
 
@@ -213,7 +214,7 @@ export class CommandDock {
 
         const prompt = document.createElement('span');
         prompt.className = 'dock-prompt';
-        prompt.textContent = '>';
+        prompt.textContent = 'csp>';
         inputRow.appendChild(prompt);
 
         this._input = document.createElement('input');
@@ -221,7 +222,7 @@ export class CommandDock {
         this._input.type = 'text';
         this._input.spellcheck = false;
         this._input.autocomplete = 'off';
-        this._input.placeholder = 'new command or type help';
+        this._input.placeholder = 'help  |  play  |  stop  |  + lfo  |  lsmod';
         this._input.addEventListener('keydown', (e) => this._onKeyDown(e));
         inputRow.appendChild(this._input);
 
@@ -234,13 +235,10 @@ export class CommandDock {
         this.applyTheme();
         document.addEventListener('csmodular:theme-changed', () => this.applyTheme());
 
-        // горячая клавиша Ctrl+`
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.key === '~')) {
                 const t = e.target;
-                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
-                    if (t !== this._input) return;
-                }
+                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t !== this._input) return;
                 e.preventDefault();
                 this.toggle();
             }
@@ -250,23 +248,14 @@ export class CommandDock {
     }
 
     applyTheme() {
-        const sys = this.system;
-        const theme = sys?.theme?.getCurrent?.() ?? null;
-        let accent = '#0af';
-        try {
-            const t = sys?.constructor && sys.themeStore ? null : null; // placeholder
-        } catch {}
-        // Пробуем через глобальный currentTheme (как в main.js)
-        try {
-            // themeStore импортировать здесь не хочется — попробуем через событие
-        } catch {}
-        const el = this.element;
+        const accent = '#0af';
         const alpha = (hex, a) => {
             let h = String(hex).replace('#', '');
             if (h.length === 3) h = h.split('').map(c => c + c).join('');
             const r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
             return `rgba(${r},${g},${b},${a})`;
         };
+        const el = this.element;
         el.style.setProperty('--dock-accent', accent);
         el.style.setProperty('--dock-accent-12', alpha(accent, 0.12));
         el.style.setProperty('--dock-accent-25', alpha(accent, 0.25));
@@ -280,11 +269,8 @@ export class CommandDock {
     setOpen(v) {
         this._open = !!v;
         this.element.classList.toggle('open', this._open);
-        if (this._open) {
-            requestAnimationFrame(() => this._input?.focus());
-        } else {
-            this._input?.blur();
-        }
+        if (this._open) requestAnimationFrame(() => this._input?.focus());
+        else this._input?.blur();
     }
     isOpen() { return this._open; }
 
@@ -321,38 +307,111 @@ export class CommandDock {
     }
 
     async _run(line) {
-        this._print(`<span class="ln-prompt">csp&gt;</span> <span class="ln-cmd">${this._esc(line)}</span>`);
+        const sys = this.system;
+        const verbose = sys._cmdVerbose !== false;
 
-        const { name, args, error } = this._parse(line);
-        if (error) { this._print(`<span class="ln-err">✗ ${this._esc(error)}</span>`); return; }
+        // ⭐ подтверждение — до всего остального
+        if (this._pendingConfirm) {
+            const ans = line.toLowerCase();
+            const pending = this._pendingConfirm;
+            this._pendingConfirm = null;
 
-        const bus = this.system?.commandBus;
-        if (!bus) { this._print(`<span class="ln-err">✗ CommandBus not initialized</span>`); return; }
-
-        if (!bus.has(name)) {
-            this._print(`<span class="ln-err">✗ unknown command: ${this._esc(name)}</span>`);
-            this._print(`<span class="ln-info">  type "help" to list commands</span>`);
+            if (ans === 'no' || ans === 'n' || ans === 'cancel' || ans === 'отмена') {
+                if (verbose) this._print(`<span class="ln-info">cancelled</span>`);
+                return;
+            }
+            if (pending === 'new' &&
+                (ans === 'new' || ans === 'y' || ans === 'yes' || ans === 'да')) {
+                const res = await sys.commandBus.execute('new', {});
+                if (verbose) {
+                    this._print(res.ok
+                        ? `<span class="ln-ok">✓ reset</span>`
+                        : `<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`);
+                }
+                return;
+            }
+            if (verbose) this._print(`<span class="ln-info">cancelled (unknown reply)</span>`);
             return;
         }
 
-        // Спец-обработка help/list — печатаем красиво
+        if (verbose) {
+            this._print(`<span class="ln-prompt">csp&gt;</span> <span class="ln-cmd">${this._esc(line)}</span>`);
+        }
+
+        const { name, args, error } = this._parse(line);
+        if (error) {
+            if (verbose) this._print(`<span class="ln-err">✗ ${this._esc(error)}</span>`);
+            return;
+        }
+
+        const bus = sys.commandBus;
+        if (!bus) {
+            if (verbose) this._print(`<span class="ln-err">✗ CommandBus not initialized</span>`);
+            return;
+        }
+
+        // ⭐ 'new' — перехват для подтверждения (только при verbose)
+        if (name === 'new') {
+            if (verbose) {
+                this._pendingConfirm = 'new';
+                this._print(`<span class="ln-info">⚠ Are you sure? Type "new" again to confirm, or "no" to cancel.</span>`);
+            } else {
+                await bus.execute('new', {});
+            }
+            return;
+        }
+
+        // ⭐ verb — печатаем новый статус всегда
+        if (name === 'verb') {
+            const res = await bus.execute('verb', args);
+            if (res.ok) {
+                this._print(`<span class="ln-info">verbose: ${res.result?.verbose ? 'on' : 'off'}</span>`);
+            } else {
+                this._print(`<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`);
+            }
+            return;
+        }
+
+        // ⭐ help/list — печатаем всегда
         if (name === 'help' || name === 'list') {
-            const list = bus.list();
-            const names = list.map(c => c.name).join('  ');
-            const width = Math.max(...list.map(c => c.name.length));
-            for (const c of list) {
-                const pad = ' '.repeat(width - c.name.length);
-                const args = c.args ? `<span class="ln-args"> (${c.args.join(', ')})</span>` : '';
-                this._print(`<span class="ln-name">  ${c.name}</span>${pad}  <span class="ln-row">${this._esc(c.description || '')}</span>${args}`);
+            this._printHelp(bus);
+            return;
+        }
+
+        // ⭐ lsmod — красивая таблица, печатаем всегда
+        if (name === 'lsmod') {
+            const res = await bus.execute('lsmod', args);
+            if (!res.ok) {
+                if (verbose) this._print(`<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`);
+                return;
+            }
+            this._printModules(res.result);
+            return;
+        }
+
+        if (!bus.has(name)) {
+            if (verbose) {
+                this._print(`<span class="ln-err">✗ unknown command: ${this._esc(name)}</span>`);
+                this._print(`<span class="ln-info">  type "help" to list commands</span>`);
             }
             return;
         }
 
         const res = await bus.execute(name, args);
+
+        if (!verbose) {
+            // тихий режим: печатаем только осмысленные данные (объекты),
+            // ошибки и успехи без данных — молчим
+            if (res.ok && res.result && typeof res.result === 'object') {
+                this._print(`<span class="ln-ok">${this._esc(JSON.stringify(res.result))}</span>`);
+            }
+            return;
+        }
+
         if (res.ok) {
             if (res.result !== undefined && res.result !== null) {
                 const val = typeof res.result === 'object'
-                    ? JSON.stringify(res.result, null, 0)
+                    ? JSON.stringify(res.result)
                     : String(res.result);
                 this._print(`<span class="ln-ok">✓ ${this._esc(val)}</span>`);
             } else {
@@ -363,7 +422,37 @@ export class CommandDock {
         }
     }
 
-    // name k=v k=v  — простой парсер
+    _printHelp(bus) {
+        const list = bus.list().slice();
+        // виртуальная команда 'new' уже есть в bus — не дублируем.
+        // Но если бы её не было — вот как добавить:
+        const width = Math.max(...list.map(c => c.name.length));
+        for (const c of list) {
+            const pad = ' '.repeat(width - c.name.length + 2);
+            const args = c.args ? `<span class="ln-args"> (${c.args.join(', ')})</span>` : '';
+            this._print(`<span class="ln-name">  ${this._esc(c.name)}</span>${pad}<span class="ln-row">${this._esc(c.description || '')}</span>${args}`);
+        }
+    }
+
+    _printModules(arr) {
+        if (!Array.isArray(arr) || arr.length === 0) {
+            this._print(`<span class="ln-info">(no modules)</span>`);
+            return;
+        }
+        const wId   = Math.max(2, ...arr.map(m => String(m.id).length));
+        const wName = Math.max(4, ...arr.map(m => String(m.name).length));
+        const wLyr  = Math.max(5, ...arr.map(m => String(m.layer).length));
+        for (const m of arr) {
+            const id   = String(m.id).padStart(wId);
+            const name = String(m.name).padEnd(wName);
+            const lyr  = String(m.layer).padEnd(wLyr);
+            this._print(`  <span class="ln-name">${this._esc(id)}</span>  ${this._esc(name)}  <span class="ln-args">${this._esc(lyr)}</span>  @ (${m.x}, ${m.y})`);
+        }
+    }
+
+    // ============================================================
+    //  PARSE
+    // ============================================================
     _parse(line) {
         const tokens = line.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
         if (tokens.length === 0) return { error: 'empty line' };
@@ -375,7 +464,6 @@ export class CommandDock {
             const tok = tokens[i];
             const eq = tok.indexOf('=');
             if (eq === -1) {
-                // позиционный аргумент — кладём в args[i-1]
                 args[i - 1] = this._coerce(tok);
                 continue;
             }
@@ -400,7 +488,7 @@ export class CommandDock {
     // ============================================================
     _printBanner() {
         this._print(`<span class="ln-info">CsModular terminal — type "help" for commands.</span>`);
-        this._print(`<span class="ln-info">Commands: OSC / HTTP / terminal share one registry.</span>`);
+        this._print(`<span class="ln-info">OSC / HTTP / terminal share one command registry.</span>`);
     }
 
     _print(html) {
