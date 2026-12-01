@@ -335,7 +335,7 @@ export class CommandDock {
         }
 
         if (verbose) {
-            this._print(`<span class="ln-prompt">csp&gt;</span> <span class="ln-cmd">${this._esc(line)}</span>`);
+            this._print(`<span class="ln-prompt">&gt;</span> <span class="ln-cmd">${this._esc(line)}</span>`);
         }
 
         const { name, args, error } = this._parse(line);
@@ -386,6 +386,16 @@ export class CommandDock {
                 return;
             }
             this._printModules(res.result);
+            return;
+        }
+
+        if (name === 'lsio') {
+            const res = await bus.execute('lsio', args);
+            if (!res.ok) {
+                if (verbose) this._print(`<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`);
+                return;
+            }
+            this._printIo(res.result);
             return;
         }
 
@@ -450,6 +460,35 @@ export class CommandDock {
         }
     }
 
+    _printIo(info) {
+        if (!info) { this._print(`<span class="ln-info">(no data)</span>`); return; }
+
+        this._print(
+            `<span class="ln-name">${this._esc(info.id)}</span>  ` +
+            `${this._esc(info.name)}  ` +
+            `<span class="ln-args">${this._esc(info.layer)}</span>  @ (${info.x}, ${info.y})`
+        );
+
+        const printSide = (label, arr) => {
+            this._print(`  <span class="ln-info">${label}:</span>`);
+            if (!arr.length) {
+                this._print(`    <span class="ln-info">(none)</span>`);
+                return;
+            }
+            for (const j of arr) {
+                const idx = String(j.connectorIndex ?? '?').padStart(2);
+                const alias = j.alias ? `<span class="ln-name">${this._esc(j.alias)}</span>` : `<span class="ln-args">—</span>`;
+                const def = j.isDefault ? `<span class="ln-ok">[default]</span>` : '';
+                const lbl = j.label ? `<span class="ln-row">${this._esc(j.label)}</span>` : '';
+                this._print(`    ${idx}  ${alias}  <span class="ln-args">(${this._esc(j.type)})</span>  ${lbl} ${def}`);
+            }
+        };
+
+        printSide('inputs', info.inputs || []);
+        printSide('outputs', info.outputs || []);
+    }
+
+
     // ============================================================
     //  PARSE
     // ============================================================
@@ -464,7 +503,7 @@ export class CommandDock {
             const tok = tokens[i];
             const eq = tok.indexOf('=');
             if (eq === -1) {
-                args[i - 1] = this._coerce(tok);
+                args[i - 1] = this._coerceJack(tok);
                 continue;
             }
             const k = tok.slice(0, eq);
@@ -474,6 +513,18 @@ export class CommandDock {
         return { name, args };
     }
 
+    /**
+     * "2:out" → { module: "2", jack: "out" }
+     * "14:0"  → { module: "14", jack: "0" }
+     * "14"    → 14 (обычное число — для mv/rm/lsio)
+     * "foo"   → "foo"
+     */
+    _coerceJack(tok) {
+        // только id:jack, где id — цифры (jsonId), jack — буквы/цифры
+        const m = /^(\d+):([A-Za-z_][\w-]*|\d+)$/.exec(tok);
+        if (m) return { module: m[1], jack: m[2] };
+        return this._coerce(tok);
+    }
     _coerce(v) {
         if (v === 'true')  return true;
         if (v === 'false') return false;

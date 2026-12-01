@@ -195,6 +195,79 @@ export class CommandBus {
         ) || null;
     }
 
+    /**
+     * Найти джек модуля по ссылке.
+     * @param {Panel} panel
+     * @param {'in'|'out'} kind
+     * @param {string|number} ref — 'out' | 'in' | 'mod' | '1' | 2
+     * @returns {BaseJack|null}
+     */
+    _resolveJack(panel, kind, ref) {
+        if (!panel || !panel.components) return null;
+
+        const cls = kind === 'out' ? 'Output' : 'Input';
+        const jacks = panel.components.filter(c => c.constructor.name === cls);
+        if (jacks.length === 0) return null;
+
+        // 1. число → по ConnectorIndex (если задан) или по позиции в массиве
+        if (typeof ref === 'number' || /^\d+$/.test(String(ref))) {
+            const n = Number(ref);
+            // сначала ConnectorIndex
+            const byConn = jacks.find(j => Number(j.ConnectorIndex) === n);
+            if (byConn) return byConn;
+            // fallback: по порядку (0-based)
+            return jacks[n] || null;
+        }
+
+        // 2. строка → alias
+        const s = String(ref);
+        const byAlias = jacks.find(j => j.alias && j.alias.toLowerCase() === s.toLowerCase());
+        if (byAlias) return byAlias;
+
+        // 3. спец-имена: out / in → дефолтный
+        const defaultAlias = (kind === 'out') ? 'out' : 'in';
+        if (s === defaultAlias || s === 'default') {
+            const byDefault = jacks.find(j => j.isDefault);
+            if (byDefault) return byDefault;
+            // fallback: первый по ConnectorIndex === 0, иначе первый в массиве
+            const byZero = jacks.find(j => Number(j.ConnectorIndex) === 0);
+            return byZero || jacks[0];
+        }
+
+        // 4. 'mod' → ищем Output с типом control/logic
+        if (s === 'mod') {
+            const byMod = jacks.find(j =>
+                j.type === 'control' || j.type === 'logic' || j.type === 'logicAudio'
+            );
+            return byMod || null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Разобрать ссылку на джек: {module, jack} → {panel, jackComp}
+     * Поддерживает fallback "голое число" (без ':') → дефолтный джек.
+     */
+    _resolveJackRef(ref, kind) {
+        // ref: { module: "2", jack: "out" }  ИЛИ  число/строка
+        let moduleId, jackRef;
+        if (ref && typeof ref === 'object' && ref.module !== undefined) {
+            moduleId = ref.module;
+            jackRef = ref.jack;
+        } else {
+            // голое число/строка — весь ref = moduleId, jack = дефолтный
+            moduleId = ref;
+            jackRef = (kind === 'out') ? 'out' : 'in';
+        }
+
+        const panel = this._findModuleById(moduleId);
+        if (!panel) throw new Error(`module not found: id ${moduleId}`);
+        const jack = this._resolveJack(panel, kind, jackRef);
+        if (!jack) throw new Error(`jack not found: ${moduleId}:${jackRef} (${kind})`);
+        return { panel, jack };
+    }
+
     _screenCenterGrid() {
         const sys = this.system;
         const worldX = (window.innerWidth  / 2 - sys.offsetX) / sys.scale;
@@ -258,6 +331,23 @@ export class CommandBus {
             handler: addHandler,
         });
 
+        // --------- connect / disconnect -----------------
+        this.register('con', {
+            description: 'Connect: con OUT_ID:JACK IN_ID:JACK (or con OUT IN)',
+            args: ['out', 'in'],
+            handler: (a, sys) => self._cmdConnect(a, sys),
+        });
+        this.register('dis', {
+            description: 'Disconnect: dis ID | dis OUT:JACK IN:JACK | dis ID:JACK',
+            args: ['a', 'b'],
+            handler: (a, sys) => self._cmdDisconnect(a, sys),
+        });
+        this.register('noc', {
+            description: 'Alias → dis ID (remove all cables of module)',
+            args: ['id'],
+            handler: (a, sys) => self._cmdDisconnect(a, sys),
+        });
+
         // ---------- move / remove ----------
         const mvHandler = (a, sys) => self._cmdMoveModule(a, sys);
         this.register('mv', {
@@ -284,6 +374,12 @@ export class CommandBus {
         this.register('lsmod', {
             description: 'List modules: [id] name (layer) @ (x,y)',
             handler: (a, sys) => self._cmdListModules(sys),
+        });
+
+        this.register('lsio', {
+            description: 'List module I/O: lsio ID',
+            args: ['id'],
+            handler: (a, sys) => self._cmdListIo(a, sys),
         });
 
         // ---------- midi / osc ----------
@@ -422,6 +518,92 @@ export class CommandBus {
         return { id, name };
     }
 
+    async _cmdConnect(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+
+        const outRef = a?.out ?? a?.[0];
+        const inRef  = a?.in  ?? a?.[1];
+        if (outRef === undefined) throw new Error('con: OUT side required');
+        if (inRef  === undefined) throw new Error('con: IN side required');
+
+        const from = this._resolveJackRef(outRef, 'out');
+        const to   = this._resolveJackRef(inRef,  'in');
+
+        if (!sys.patchManager.canConnect(from.jack, to.jack)) {
+            throw new Error('cannot connect these jacks (see console)');
+        }
+
+        const cable = sys.patchManager.addCable(from.jack, to.jack);
+        if (!cable) throw new Error('addCable returned null');
+
+        return {
+            from: `${from.panel.jsonId}:${from.jack.ConnectorIndex ?? '?'}`,
+            to:   `${to.panel.jsonId}:${to.jack.ConnectorIndex ?? '?'}`,
+            color: cable.typeColor,
+        };
+    }
+
+    _cmdDisconnect(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+
+        const x = a?.a ?? a?.id ?? a?.[0];
+        const y = a?.b ?? a?.[1];
+
+        // Форма 1: dis ID  или  noc ID  — все кабели модуля
+        if (y === undefined) {
+            if (x === undefined) throw new Error('dis: id required');
+            const panel = this._findModuleById(x);
+            if (!panel) throw new Error(`module not found: id ${x}`);
+
+            const cables = sys.patchManager.findCablesByModule(panel.moduleId);
+            // ⚠️ findCablesByModule использует moduleId (внутренний), а не jsonId!
+            // Перепроверим через parentModule.jsonId:
+            const targetId = String(panel.jsonId);
+            const mine = sys.patchManager.cables.filter(c => {
+                const f = c.fromJack?.parentModule?.jsonId;
+                const t = c.toJack?.parentModule?.jsonId;
+                return String(f) === targetId || String(t) === targetId;
+            });
+            if (mine.length === 0) return { removed: 0, id: panel.jsonId };
+
+            mine.forEach(c => sys.patchManager.removeCable(c, { force: true, silent: true }));
+            sys.undoManager?.push?.(`Disconnect module ${panel.jsonId}`);
+            return { removed: mine.length, id: panel.jsonId };
+        }
+
+        // Форма 1b: dis ID:JACK — все кабели одного джека
+        if (x && typeof x === 'object' && x.module !== undefined && y === undefined) {
+            const panel = this._findModuleById(x.module);
+            if (!panel) throw new Error(`module not found: id ${x.module}`);
+
+            // определяем, in или out: ищем джек с таким ref среди обоих
+            const tryOut = this._resolveJack(panel, 'out', x.jack);
+            const tryIn  = this._resolveJack(panel, 'in',  x.jack);
+            const jack = tryOut || tryIn;
+            if (!jack) throw new Error(`jack not found: ${x.module}:${x.jack}`);
+
+            const cables = sys.patchManager.getCablesForJack(jack);
+            if (cables.length === 0) return { removed: 0, jack: x.jack };
+
+            cables.forEach(c => sys.patchManager.removeCable(c, { force: true, silent: true }));
+            sys.undoManager?.push?.(`Disconnect jack ${x.module}:${x.jack}`);
+            return { removed: cables.length, jack: x.jack };
+        }
+
+        // Форма 2: dis OUT IN  — конкретная пара
+        const from = this._resolveJackRef(x, 'out');
+        const to   = this._resolveJackRef(y, 'in');
+        const cable = sys.patchManager.cables.find(c =>
+            c.fromJack === from.jack && c.toJack === to.jack
+        );
+        if (!cable) throw new Error('no such cable');
+        sys.patchManager.removeCable(cable);
+        return {
+            from: `${from.panel.jsonId}:${from.jack.ConnectorIndex ?? '?'}`,
+            to:   `${to.panel.jsonId}:${to.jack.ConnectorIndex ?? '?'}`,
+        };
+    }
+
     _cmdListModules(sys) {
         const panels = (sys.components || []).filter(c => c.constructor?.name === 'Panel');
         return panels.map(p => ({
@@ -431,5 +613,42 @@ export class CommandBus {
             x: p.gridX,
             y: p.gridY,
         }));
+    }
+
+    _cmdListIo(a, sys) {
+        const id = a?.id ?? a?.[0];
+        if (id === undefined || id === null) throw new Error('lsio: id required');
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        // ⭐ извлекаем компоненты-джекы в порядке ConnectorIndex
+        const collect = (cls) => {
+            const arr = (panel.components || [])
+                .filter(c => c.constructor.name === cls)
+                .map(c => ({
+                    connectorIndex: c.ConnectorIndex,
+                    type: c.type || 'audio',
+                    label: c.label || '',
+                    alias: c.alias || null,
+                    isDefault: !!c.isDefault,
+                }));
+            // сортировка: сначала по ConnectorIndex (число), потом по исходному порядку
+            arr.sort((x, y) => {
+                const xi = x.connectorIndex ?? 9999;
+                const yi = y.connectorIndex ?? 9999;
+                return xi - yi;
+            });
+            return arr;
+        };
+
+        return {
+            id: panel.jsonId,
+            name: panel.jsonName || panel.title || '?',
+            layer: panel.layer || '?',
+            x: panel.gridX,
+            y: panel.gridY,
+            inputs: collect('Input'),
+            outputs: collect('Output'),
+        };
     }
 }

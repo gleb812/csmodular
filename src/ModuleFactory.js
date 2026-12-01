@@ -504,6 +504,9 @@ export class ModuleFactory {
                 if (compDef.ConnectorIndex !== undefined) {
                     component.ConnectorIndex = compDef.ConnectorIndex;
                 }
+                if (compDef.alias !== undefined) component.alias = compDef.alias;
+                if (compDef.isDefault !== undefined) component.isDefault = !!compDef.isDefault;
+                if (compDef.ConnectorName !== undefined) component.label = compDef.ConnectorName;
                 break;
 
             case 'Output':
@@ -519,6 +522,9 @@ export class ModuleFactory {
                 if (compDef.ConnectorIndex !== undefined) {
                     component.ConnectorIndex = compDef.ConnectorIndex;
                 }
+                if (compDef.alias !== undefined) component.alias = compDef.alias;
+                if (compDef.isDefault !== undefined) component.isDefault = !!compDef.isDefault;
+                if (compDef.ConnectorName !== undefined) component.label = compDef.ConnectorName;
                 break;
 
             default:
@@ -778,6 +784,8 @@ export class ModuleFactory {
                 if (compDef.bandwidth !== undefined) comp.bandwidth = compDef.bandwidth;
                 if (compDef.ConnectorIndex !== undefined) comp.ConnectorIndex = compDef.ConnectorIndex;
                 if (compDef.ConnectorName !== undefined) comp.label = compDef.ConnectorName;
+                if (compDef.alias !== undefined) comp.alias = compDef.alias;
+                if (compDef.isDefault !== undefined) comp.isDefault = !!compDef.isDefault;
                 break;
         }
 
