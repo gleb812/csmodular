@@ -14,8 +14,9 @@ A next step of the [pch2csd](https://github.com/gleb812/pch2csd) project.
 - **Oscilloscope** (multi-channel), **LED / MiniVU** indicators.
 - **Themeable UI** — LCD theme with live editor (`D`).
 - **Module browser with category tree** — `Space` opens a two-pane menu: libraries expand into categories, filter chips at the top.
-- **Module Editor** (`editor.html`) — IDE-style, protected Csound structure, user module libraries.
+- **Module Editor** (`editor.html`) — IDE-style, protected Csound structure.
 - **External control** — HTTP + OSC bridge (`CSP_API.md`) for scripting and remote patching.
+- **Command terminal + unified command registry** — right-side terminal (`Ctrl+`` `); OSC, HTTP, and terminal share one command set (`CommandBus`). `+ lfo`, `con 2:out 5:in`, `vol -6db`, `bpm 90`.
 
 ## Requirements
 
@@ -74,12 +75,13 @@ User libraries (desktop) live in `~/Documents/CsModular/libraries/`.
 │   ├── components/      # UI components (Knob, Slider, LED, MiniVU, ...)
 │   ├── managers/        # EventManager, LayerManager, UIManager
 │   ├── theme/           # LCD theme
+│   ├── commands/        # CommandBus — single registry (OSC / HTTP / terminal)
 │   └── ui/              # ContextMenu, DesignSettingsPanel, ScopeWindow, ...
 ├── editor/              # Module Editor (separate HTML entry)
 │   ├── editor.html      # entry point
 │   ├── ComponentRegistry.js   # single source of truth for components
 │   └── ui/              # DockLayout, Toolbar, PropertiesPanel, TerminalPanel, ...
-├── bridge/ # Node.js process: HTTP + OSC → WebSocket (external control)
+├── bridge/              # Node.js: HTTP + OSC → WebSocket (external control)
 ├── public/              # Static assets (libraries, csound modules, tables, backgrounds)
 ├── src-tauri/           # Tauri (Rust) shell
 └── scripts/             # Python utility scripts
@@ -92,7 +94,7 @@ design the panel, pick a **category**, write the DSP body, save.
 Modules appear in `Space → Add Module → 👤 user` immediately.
 
 For **release** (builtin library, in git) and **sharing** (export/import `.js` + `.txt`) —
-see **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+see **[CONTRIBUTING.md](docs/CONTRIBUTING.md)**.
 
 ## Development
 
@@ -100,7 +102,6 @@ see **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 npm run dev         # web only — fast iteration, full DevTools
 npx tauri dev       # verify Tauri-specific (fs, native windows)
 ```
-
 Don't run both — port 3000 is shared.
 
 ## Console commands
@@ -113,17 +114,17 @@ console.log(orc);
 
 ## Documentation
 
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** — add a module, export, release, share
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** — modules, cables, jacks, Csound pipeline
-- **[EDITOR.md](EDITOR.md)** — module editor internals
-- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — known issues, workarounds
-- **[TODO.md](TODO.md)** — roadmap
-- **[AI_Context.md](AI_Context.md)** — full AI-facing context
-- **[CSP_API.md](CSP_API.md)** — HTTP + OSC bridge for external control (OSC, Python, curl)
+- **[CONTRIBUTING.md](docs/CONTRIBUTING.md)** — add a module, export, release, share
+- **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** — modules, cables, jacks, Csound pipeline
+- **[EDITOR.md](docs/EDITOR.md)** — module editor internals
+- **[TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** — known issues, workarounds
+- **[TODO.md](docs/TODO.md)** — roadmap
+- **[AI_Context.md](docs/AI_Context.md)** — full AI-facing context
+- **[CSP_API.md](docs/CSP_API.md)** — HTTP + OSC bridge for external control (OSC, Python, curl)
 
 ## Contributing
 
-Issues, PRs, new modules, new themes — all welcome. See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+Issues, PRs, new modules, new themes — all welcome. See **[CONTRIBUTING.md](docs/CONTRIBUTING.md)**.
 
 ## Acknowledgments
 

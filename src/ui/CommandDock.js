@@ -519,12 +519,17 @@ export class CommandDock {
      * "14"    → 14 (обычное число — для mv/rm/lsio)
      * "foo"   → "foo"
      */
+
     _coerceJack(tok) {
-        // только id:jack, где id — цифры (jsonId), jack — буквы/цифры
+        // "2:out" → { module: "2", jack: "out" }
         const m = /^(\d+):([A-Za-z_][\w-]*|\d+)$/.exec(tok);
         if (m) return { module: m[1], jack: m[2] };
+        // "-6db" → { db: -6 }
+        const dm = /^(-?\d+(?:\.\d+)?)db$/i.exec(tok);
+        if (dm) return { db: parseFloat(dm[1]) };
         return this._coerce(tok);
     }
+
     _coerce(v) {
         if (v === 'true')  return true;
         if (v === 'false') return false;

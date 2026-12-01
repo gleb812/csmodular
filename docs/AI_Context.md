@@ -54,6 +54,28 @@ Two entries:
 
 Only sends **UI commands** — never touches `CsoundEngine` directly. Full API → `CSP_API.md`.
 
+Both bridge transports (`csp-cmd` over WS, `POST /csp/...`) land in the **same
+`CommandBus`** as the terminal. Adding a new transport must reuse the registry —
+never re-implement the switch.
+
+## Command terminal (CommandDock)
+
+Right-side slide-out terminal. UI only; **all logic lives in `CommandBus`**
+(`src/commands/CommandBus.js`), which is the single registry for **all** transports:
+OSC (`csp-cmd`), HTTP (`/csp/...` via bridge), terminal, future buttons.
+
+- **`system.commandBus`** — instance, created in `main.js` before `oscManager.onControl` proxy.
+- **`system._cmdVerbose`** (default `true`) — `verb` toggles. When `false`: no echo, no `✓`/`✗`; only data-bearing results (`help`/`lsmod`/`lsio`/`state`/`verb`) still print. Errors are silent.
+- **`new`** is registered in `CommandBus` (works from OSC/HTTP immediately) **but** `CommandDock` intercepts it for confirmation when `verbose=true` (`_pendingConfirm = 'new'`; repeat `new`/`y`/`yes` confirms, `no`/`n` cancels). `reset` is unconfirmed.
+- **Short CLI names** — `play`, `stop`, `reset`, `+`/`add`, `mv`, `rm`, `lsmod`, `lsio`, `con`, `dis`/`noc`, `vol`, `bpm`, `verb`, `save`/`load`, `state`, `help`/`list`. Long OSC/HTTP names (`module.add`, `module.remove`, `midi.send`, `osc.send`, `main.*`) are **registered as aliases to the same handlers** — do not rename them (public API).
+- **Jack refs in CLI:** `ID:JACK` where `JACK` = `out` | `in` | `mod` | number | alias. Numbers resolve via `ConnectorIndex` first, then positional index. Bare `con 2 5` falls back to default out/in (ConnectorIndex `0`, then first).
+- **Module type resolution:** `+ NAME` is case-insensitive. If not in `moduleFactory.moduleRegistry` → `_ensureModuleLoaded` → then full scan via `libraryStore.listLibraries()` + `listModules(lib)` (user libs first), loading via `moduleFactory.loadModule(lib, match)`. `norm()` = lowercase, strip `[\s_-]` — so `mini-vu` / `minivu` / `MiniVU` all match.
+- **`mv`/`rm`/`lsmod`/`con`/`dis` address modules by `jsonId`** (stable, in patch JSON), **not** `moduleId` (internal `"LFO_3"`). `patchManager.findCablesByModule(moduleId)` uses `moduleId` — do **not** rely on it from CLI; filter `patchManager.cables` by `parentModule.jsonId`.
+- **Undo on bulk disconnect:** `removeCable(c, { force: true, silent: true })` in a loop + one `undoManager.push('Disconnect …')`. Single `removeCable` (no `silent`) pushes its own `'Delete cable'` — do not double-push.
+- **`vol`:** numeric arg = linear gain (`1` = unity = 0 dB, clamp `0..2`); `-6db` (regex in `CommandDock._coerceJack`) or `-6 db` = dB. Applies via `system.bottomBar._volume` + `_pushVolumeToEngine()` so the fader stays in sync; falls back to `csoundEngine.setChannel('mvol', …)` if `bottomBar` is absent. No arg → read snapshot `{ gain, db, ui }`.
+- **`bpm N`:** delegates to `system.setBPM` (already pushes `'bpm'` channel). Throws if `getBpmSource() === 'external'` — otherwise the command would silently no-op. No arg → `{ bpm, source }`.
+- **Jack aliases/defaults (module side):** optional `alias: string` + `isDefault: true` on `Input`/`Output` in `components[]`. Both are **runtime-only**, not persisted in patch JSON (they belong to the module definition, restored from `moduleFactory.moduleRegistry[type]`). `ModuleFactory._createOneComponent` and `_mergeComponentDef` propagate them to the component. **Legacy modules work without them** — resolver falls back to `ConnectorIndex === 0`.
+
 ## Module (JS description)
 
 ```js
@@ -495,6 +517,8 @@ kVel chnget SchanVel
 | `VoiceSettingsPanel` | `src/ui/VoiceSettingsPanel.js` | `Vc` popup: voices 1..8, Poly/Unison |
 | `ComponentContextMenu` | `src/ui/ComponentContextMenu.js` | Knob/Slider menu (MIDI Learn) |
 | `SevenSegmentDisplay` | `src/ui/SevenSegmentDisplay.js` | Canvas 7-seg display (BPM / EXT) |
+| `CommandBus` | `src/commands/CommandBus.js` | Single command registry: OSC / HTTP / terminal. Flat handlers + aliases |
+| `CommandDock` | `src/ui/CommandDock.js` | Right slide-out terminal (UI only, delegates to `CommandBus`) |
 
 ## Module Editor
 
@@ -679,7 +703,7 @@ in build. `DesignSettingsPanel` hides preset switcher when only one is available
 
 ## Keyboard shortcuts
 
-**Main:** `Space` (menu) / `Space+drag` (pan) / `Ctrl+wheel` (zoom) / `D` or `В` (Design) / `Delete` / `Escape` / right-click.
+**Main:** `Space` (menu) / `Space+drag` (pan) / `Ctrl+wheel` (zoom) / `D` or `В` (Design) / `Delete` / `Escape` / right-click. /  `Ctrl+'` (toggle terminal).
 
 **Editor:** `Ctrl+wheel` / `+` / `-` (zoom) / `0` (reset) / `Escape` / `Delete` / right-click / `Ctrl+S` (code) / `↑`/`↓` (terminal) / `Tab` (4 spaces).
 
@@ -774,6 +798,17 @@ Only non-obvious rules that are easy to violate. Full list → `ARCHITECTURE.md`
     `CsoundGenerator`.
 50. **`-m0` suppress Csound `T/TT/M` output** — `setOption('-m0')` after `-d` in
     `init()` and `recompile()`. Otherwise console floods on every k-block.
+51. **All UI/remote commands go through `CommandBus.execute(name, args)`.** No
+    ad-hoc `switch` on `msg.cmd` in `main.js` or elsewhere. Short names
+    (`play`, `+`, `mv`, …) and long names (`module.add`, `midi.send`, …) are the
+    same registry entries.
+52. **`CommandDock` holds UI state only** (`_cmdVerbose`, `_pendingConfirm`,
+    history). Business state lives in `system` / `csoundEngine` / `commandBus`.
+    Do not move logic into the dock — it must work headless (OSC/HTTP).
+53. **Module jack `alias` / `isDefault` are runtime-only** — set in
+    `components[]`, propagated by `ModuleFactory`, **never** serialized in
+    patch JSON (`ComponentRegistry` doesn't touch them). Patch reload restores
+    them from `moduleFactory.moduleRegistry[type]`.
     
 ## Style
 

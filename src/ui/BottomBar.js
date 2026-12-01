@@ -1594,6 +1594,18 @@ export class BottomBar {
         if (!this._bpmDragging) this._refreshBpm();
         this._updateZoomLabel();
 
+        const eng = this.system?.csoundEngine;
+        if (eng?.getChannel && !this._faderDragging) {
+            const mvol = (() => { try { return eng.getChannel('mvol'); } catch { return null; } })();
+            if (typeof mvol === 'number') {
+                const ui = this._mvolToUi(mvol);
+                if (Math.abs(ui - this._volume) > 0.005) {
+                    this._volume = ui;
+                    this._refreshFader();
+                }
+            }
+        }
+
         if (this._sysInfoOpen) this._updateSysInfoContent();
 
         // Refresh stateful buttons (run icon, active highlights) —

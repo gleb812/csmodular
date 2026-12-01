@@ -302,6 +302,12 @@ export class CommandBus {
             handler: (a, sys) => sys.resetEverything(),
         });
 
+        this.register('midi', {
+            description: 'MIDI: midi on | midi off | midi status',
+            args: ['cmd'],
+            handler: (a, sys) => self._cmdMidi(a, sys),
+        });
+
         // ---------- verbose ----------
         this.register('verb', {
             description: 'Toggle verbose mode (on/off)',
@@ -382,6 +388,18 @@ export class CommandBus {
             handler: (a, sys) => self._cmdListIo(a, sys),
         });
 
+        // ---------- volume / bpm ----------
+        this.register('vol', {
+            description: 'Master volume: vol [GAIN | -6db] (1 = unity, no args = read)',
+            args: ['value'],
+            handler: (a, sys) => self._cmdVolume(a, sys),
+        });
+        this.register('bpm', {
+            description: 'Set BPM: bpm [N] (no args = read)',
+            args: ['n'],
+            handler: (a, sys) => self._cmdBpm(a, sys),
+        });
+
         // ---------- midi / osc ----------
         this.register('midi.send', {
             description: 'Send MIDI {status, data1, data2}',
@@ -430,6 +448,135 @@ export class CommandBus {
     //  Handlers
     // ============================================================
 
+    // ============================================================
+    //  Master volume
+    // ============================================================
+    _cmdVolume(a, sys) {
+        const bb = sys.bottomBar;
+        const raw = a?.value ?? a?.[0];
+
+        // --- read-only ---
+        if (raw === undefined || raw === null) {
+            return this._volumeSnapshot(sys);
+        }
+
+        // --- интерпретация аргумента ---
+        let ui;   // 0..1 в шкале BottomBar
+        let asDb = null;      // для ответа
+
+        if (raw && typeof raw === 'object' && raw.db !== undefined) {
+            // { db: -6 }  (из _coerceJack или из args.value)
+            asDb = Number(raw.db);
+        } else if (typeof raw === 'number') {
+            // мог быть "vol -6 db" → args[0] = -6, args[1] = 'db'
+            const unit = (a?.[1] ?? '').toString().toLowerCase();
+            if (unit === 'db') {
+                asDb = raw;
+            } else {
+                // линейный gain
+                const gain = Math.max(0, Math.min(2, raw));
+                asDb = gain <= 0 ? -Infinity : 20 * Math.log10(gain);
+            }
+        } else {
+            throw new Error(`vol: invalid value "${raw}" (use 0..2 or -6db)`);
+        }
+
+        // dB → ui (через BottomBar, чтобы шкала совпадала с фейдером)
+        if (bb && typeof bb._dbToUi === 'function') {
+            ui = bb._dbToUi(asDb);
+        } else {
+            // fallback без BottomBar — линейная шкала 0..2 → 0..1
+            ui = Math.max(0, Math.min(1, (asDb + 60) / 72));
+        }
+
+        // --- применить ---
+        if (bb) {
+            bb._volume = ui;
+            bb._refreshFader?.();
+            bb._pushVolumeToEngine?.();
+        } else if (sys.csoundEngine?.setChannel) {
+            const mvol = asDb === -Infinity ? 0 : Math.pow(10, asDb / 20);
+            try { sys.csoundEngine.setChannel('mvol', mvol); } catch {}
+        }
+
+        return this._volumeSnapshot(sys);
+    }
+
+    _volumeSnapshot(sys) {
+        const bb = sys.bottomBar;
+        let ui, db, gain;
+
+        if (bb && typeof bb._uiToDb === 'function') {
+            ui = bb._volume;
+            db = bb._uiToDb(ui);
+            gain = db <= -60 ? 0 : Math.pow(10, db / 20);
+        } else if (sys.csoundEngine?.getChannel) {
+            // fallback: читаем mvol
+            let mvol = 0;
+            try { mvol = sys.csoundEngine.getChannel('mvol') ?? 0; } catch {}
+            gain = mvol;
+            db = mvol <= 0 ? -Infinity : 20 * Math.log10(mvol);
+            ui = null;
+        } else {
+            return { gain: null, db: null, ui: null };
+        }
+
+        return {
+            gain: Number(gain.toFixed(4)),
+            db: db === -Infinity ? '-inf' : Number(db.toFixed(2)),
+            ui: ui == null ? null : Number(ui.toFixed(3)),
+        };
+    }
+
+    // ============================================================
+    //  BPM
+    // ============================================================
+    _cmdBpm(a, sys) {
+        const raw = a?.n ?? a?.[0];
+
+        // read-only
+        if (raw === undefined || raw === null) {
+            return {
+                bpm: sys.getBPM?.() ?? 120,
+                source: sys.getBpmSource?.() ?? 'internal',
+            };
+        }
+
+        // ⭐ bpm midi / bpm internal / bpm ext
+        if (typeof raw === 'string') {
+            const s = raw.toLowerCase();
+            if (s === 'midi' || s === 'ext' || s === 'external') {
+                const midi = sys.midiManager;
+                if (midi?.state !== 'ready') {
+                    throw new Error('MIDI is off — run "midi on" first');
+                }
+                if (!midi.isMidiClockActive?.()) {
+                    throw new Error('no MIDI clock detected — start your master device, then retry');
+                }
+                sys.setBpmSource?.('external');
+                return { bpm: sys.getBPM?.() ?? 120, source: 'external' };
+            }
+            if (s === 'int' || s === 'internal') {
+                sys.setBpmSource?.('internal');
+                return {
+                    bpm: sys.getBPM?.() ?? 120,
+                    source: 'internal',
+                };
+            }
+            // fallthrough: попробуем как число
+        }
+
+        if (sys.getBpmSource?.() === 'external') {
+            throw new Error('BPM is driven by external MIDI clock (set source to internal first)');
+        }
+
+        const v = Number(raw);
+        if (!Number.isFinite(v)) throw new Error(`bpm: invalid value "${raw}"`);
+
+        sys.setBPM?.(v);
+        return { bpm: sys.getBPM?.() ?? v, source: sys.getBpmSource?.() ?? 'internal' };
+    }
+
     async _cmdAddModule(a, sys) {
         if (sys.locked) throw new Error('patch is locked');
 
@@ -467,6 +614,43 @@ export class CommandBus {
             id: panel.jsonId, type, layer,
             gridX: panel.gridX, gridY: panel.gridY,
         };
+    }
+
+    async _cmdMidi(a, sys) {
+        const cmd = String(a?.cmd ?? a?.[0] ?? '').toLowerCase();
+        const midi = sys.midiManager;
+        if (!midi) throw new Error('MidiManager not initialized');
+
+        if (cmd === 'status' || cmd === '') {
+            return {
+                state: midi.state,
+                inputs: midi.getInfo?.().inputCount ?? 0,
+                clockActive: !!midi.isMidiClockActive?.(),
+            };
+        }
+
+        if (cmd === 'on') {
+            if (midi.state === 'ready') return { state: 'ready', note: 'already on' };
+            const ok = await midi.init();
+            if (!ok) {
+                if (midi.state === 'denied') throw new Error('MIDI access denied by user/browser');
+                if (midi.state === 'unsupported') throw new Error('Web MIDI not supported in this browser');
+                throw new Error(`MIDI init failed (state: ${midi.state})`);
+            }
+            sys.bottomBar?._refreshBpm?.();
+            sys.bottomBar?.refreshState?.();
+            return { state: 'ready', inputs: midi.getInfo?.().inputCount ?? 0 };
+        }
+
+        if (cmd === 'off') {
+            if (midi.state !== 'ready') return { state: midi.state, note: 'already off' };
+            midi.dispose();
+            sys.bottomBar?._refreshBpm?.();
+            sys.bottomBar?.refreshState?.();
+            return { state: midi.state };
+        }
+
+        throw new Error(`midi: unknown subcommand "${cmd}" (use on | off | status)`);
     }
 
     _cmdMoveModule(a, sys) {
@@ -568,6 +752,19 @@ export class CommandBus {
 
             mine.forEach(c => sys.patchManager.removeCable(c, { force: true, silent: true }));
             sys.undoManager?.push?.(`Disconnect module ${panel.jsonId}`);
+
+            if (mine.length > 0) {
+                const affected = new Set();
+                for (const c of mine) {
+                    if (c.fromJack?.parentModule) affected.add(c.fromJack.parentModule);
+                    if (c.toJack?.parentModule)   affected.add(c.toJack.parentModule);
+                }
+                sys.recomputeVariantUI?.([...affected]);
+                if (sys.csoundEngine?.state === 'running') {
+                    sys._recompileDebounced?.();
+                }
+            }
+
             return { removed: mine.length, id: panel.jsonId };
         }
 
@@ -587,6 +784,17 @@ export class CommandBus {
 
             cables.forEach(c => sys.patchManager.removeCable(c, { force: true, silent: true }));
             sys.undoManager?.push?.(`Disconnect jack ${x.module}:${x.jack}`);
+            if (mine.length > 0) {
+                const affected = new Set();
+                for (const c of mine) {
+                    if (c.fromJack?.parentModule) affected.add(c.fromJack.parentModule);
+                    if (c.toJack?.parentModule)   affected.add(c.toJack.parentModule);
+                }
+                sys.recomputeVariantUI?.([...affected]);
+                if (sys.csoundEngine?.state === 'running') {
+                    sys._recompileDebounced?.();
+                }
+            }
             return { removed: cables.length, jack: x.jack };
         }
 
