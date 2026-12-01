@@ -186,12 +186,12 @@ export class CommandDock {
 
         const logo = document.createElement('span');
         logo.className = 'dock-tab__logo';
-        logo.textContent = 'CSP';
+        logo.textContent = 'PANELS';
         tab.appendChild(logo);
 
         const hint = document.createElement('span');
         hint.className = 'dock-tab__hint';
-        hint.textContent = 'TERM';
+        hint.textContent = 'modular';
         tab.appendChild(hint);
 
         this.element.appendChild(tab);
@@ -214,7 +214,7 @@ export class CommandDock {
 
         const prompt = document.createElement('span');
         prompt.className = 'dock-prompt';
-        prompt.textContent = 'csp>';
+        prompt.textContent = '>';
         inputRow.appendChild(prompt);
 
         this._input = document.createElement('input');
@@ -222,7 +222,7 @@ export class CommandDock {
         this._input.type = 'text';
         this._input.spellcheck = false;
         this._input.autocomplete = 'off';
-        this._input.placeholder = 'help  |  play  |  stop  |  + lfo  |  lsmod';
+        this._input.placeholder = 'type your command or help ';
         this._input.addEventListener('keydown', (e) => this._onKeyDown(e));
         inputRow.appendChild(this._input);
 
@@ -487,8 +487,7 @@ export class CommandDock {
     //  LOG
     // ============================================================
     _printBanner() {
-        this._print(`<span class="ln-info">CsModular terminal — type "help" for commands.</span>`);
-        this._print(`<span class="ln-info">OSC / HTTP / terminal share one command registry.</span>`);
+        this._print(`<span class="ln-info">PANELS Modular terminal — type "help" for commands.</span>`);
     }
 
     _print(html) {

@@ -8,8 +8,8 @@ import { getCurrentTheme } from '../theme/currentTheme.js';
 
 const LS_KEY = 'csmodular:voices';
 const DEFAULTS = {
-    numVoices: 8,
-    mode: 'poly',   // 'poly' | 'unison'
+    numVoices: 1,
+    mode: 'unison',   // 'poly' | 'unison'
 };
 
 export class VoiceSettingsPanel {

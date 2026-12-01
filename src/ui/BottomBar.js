@@ -608,7 +608,7 @@ export class BottomBar {
     }
 
     // ============================================================
-    //  BAR POSITION — фиксированный левый край
+    //  BAR POSITION 
     // ============================================================
     _initBarPosition() {
         const savedLeft = this._loadJSON('left');
@@ -714,7 +714,6 @@ export class BottomBar {
         inner.className = 'bb-slide-inner';
         panel.appendChild(inner);
 
-        // 12 слотов: 10 кнопок + 2 пустых (место под будущее)
         const layout = [
             // row 0
             ['Mp', 'Toggle minimap (M)',      () => this._toggleMinimap(),            () => !!this.system.minimap?.visible],
