@@ -93,21 +93,14 @@ export class CommandBus {
         return null;
     }
 
-    /**
-     * Резолвит имя модуля; если его нет в реестре — ищет в библиотеках
-     * (builtin + user) через libraryStore.listModules и грузит.
-     * Возвращает точный ключ реестра или null.
-     */
     async _resolveOrLoadModuleType(rawName, sys) {
         const q = String(rawName);
 
-        // 1. Уже загружен?
+        // 1. уже в реестре?
         let type = this._resolveModuleType(q);
         if (type) return type;
 
-        // 2. Пробуем direct: ModuleFactory.loadModule(lib, name)
-        //    Это дешёвая попытка, если пользователь угадал с регистром.
-        //    lib = 'user' сначала, потом builtin-ы.
+        // 2. direct: _ensureModuleLoaded (user + builtin по точному имени)
         try {
             if (await sys._ensureModuleLoaded?.(q)) {
                 type = this._resolveModuleType(q);
@@ -115,75 +108,18 @@ export class CommandBus {
             }
         } catch (e) { /* ignore */ }
 
-        // 3. Полный поиск по библиотекам
-        try {
-            const libs = await libraryStore.listLibraries();
-            if (Array.isArray(libs)) {
-                const ql = q.toLowerCase();
-                const norm = (s) => String(s || '').toLowerCase().replace(/[\s_-]/g, '');
-                const qn = norm(q);
-
-                // user первым (user-модули приоритетнее)
-                const sorted = libs.slice().sort((a, b) => {
-                    if (a.source === 'user' && b.source !== 'user') return -1;
-                    if (b.source === 'user' && a.source !== 'user') return 1;
-                    return 0;
-                });
-
-                for (const entry of sorted) {
-                    const libName = entry.name || entry;
-                    const source = entry.source;
-                    if (!libName) continue;
-                    let mods;
-                    try {
-                        mods = await libraryStore.listModules(libName);
-                    } catch (e) {
-                        continue;
-                    }
-                    if (!Array.isArray(mods) || mods.length === 0) continue;
-
-                    // Ищем по имени файла: точное → case-insensitive → norm
-                    let match = null;
-                    for (const m of mods) {
-                        const mName = typeof m === 'string' ? m : m?.name;
-                        if (!mName) continue;
-                        if (mName === q) { match = mName; break; }
-                    }
-                    if (!match) {
-                        for (const m of mods) {
-                            const mName = typeof m === 'string' ? m : m?.name;
-                            if (!mName) continue;
-                            if (mName.toLowerCase() === ql) { match = mName; break; }
-                        }
-                    }
-                    if (!match) {
-                        for (const m of mods) {
-                            const mName = typeof m === 'string' ? m : m?.name;
-                            if (!mName) continue;
-                            if (norm(mName) === qn) { match = mName; break; }
-                        }
-                    }
-                    if (!match) continue;
-
-                    // Нашли — грузим через ModuleFactory
-                    try {
-                        const ok = await sys.moduleFactory.loadModule(libName, match);
-                        if (ok) {
-                            type = this._resolveModuleType(match);
-                            if (type) return type;
-                        }
-                    } catch (e) {
-                        console.warn(
-                            `[CommandBus] loadModule(${libName}, ${match}) failed:`,
-                            e?.message || e,
-                        );
-                    }
+        // 3. полный поиск по библиотекам → грузим
+        const found = await this._findModuleInLibraries(q);
+        if (found) {
+            try {
+                if (await sys.moduleFactory.loadModule(found.lib, found.name)) {
+                    type = this._resolveModuleType(found.name);
+                    if (type) return type;
                 }
+            } catch (e) {
+                console.warn('[CommandBus] loadModule failed:', e?.message || e);
             }
-        } catch (e) {
-            console.warn('[CommandBus] library search failed:', e?.message || e);
         }
-
         return null;
     }
 
@@ -337,6 +273,18 @@ export class CommandBus {
             handler: addHandler,
         });
 
+        // ---------- inspect ----------
+        this.register('?', {
+            description: 'Inspect module: ?NAME  (e.g. "?lfo")',
+            args: ['name'],
+            handler: (a, sys) => self._cmdInspect(a, sys, { raw: false }),
+        });
+        this.register('??', {
+            description: 'Inspect module with raw JSON definition',
+            args: ['name'],
+            handler: (a, sys) => self._cmdInspect(a, sys, { raw: true }),
+        });
+
         // --------- connect / disconnect -----------------
         this.register('con', {
             description: 'Connect: con OUT_ID:JACK IN_ID:JACK (or con OUT IN)',
@@ -410,6 +358,13 @@ export class CommandBus {
             handler: (a, sys) => sys.oscManager?.send(a.address, a.args || []),
         });
 
+        // ---------- midi mapping ----------
+        this.register('%', {
+            description: 'MIDI map: %ID:PARAM cc=74 ch=1 | %ID:PARAM (read) | %ID:* clear',
+            args: ['addr'],
+            handler: (a, sys) => self._cmdMidiMap(a, sys),
+        });
+
         // ---------- save / load ----------
         this.register('save', {
             description: 'Save patch (save [filename])',
@@ -419,6 +374,50 @@ export class CommandBus {
         this.register('load', {
             description: 'Load patch from file',
             handler: (a, sys) => sys.loadJsonPatch(),
+        });
+
+        // ---------- controls ----------
+        this.register('get', {
+            description: 'Read controls: get ID:PARAM | get ID:*',
+            args: ['addr'],
+            handler: (a, sys) => self._cmdGet(a, sys),
+        });
+        this.register('set', {
+            description: 'Set control: set ID:PARAM VALUE  (also ID:* VALUE)',
+            args: ['addr', 'value'],
+            handler: (a, sys) => self._cmdSet(a, sys),
+        });
+
+        // ---------- find ----------
+        this.register('/', {
+            description: 'Find modules: /NAME (substring, empty = all)',
+            args: ['q'],
+            handler: (a, sys) => self._cmdFind(a, sys),
+        });
+
+        // ---------- live ----------
+        this.register('live', {
+            description: 'Live monitor: live ID  (Ctrl+C or "live off" to stop)',
+            args: ['id'],
+            handler: (a, sys) => self._cmdLive(a, sys),
+        });
+
+        // ---------- destructive ----------
+        this.register('!', {
+            description: 'Remove module: !ID',
+            args: ['id'],
+            handler: (a, sys) => self._cmdRemoveModule(a, sys),
+        });
+        this.register('!!', {
+            description: 'Remove all modules without cables (asks to confirm when verbose)',
+            handler: (a, sys) => self._cmdRemoveDisconnected(sys),
+        });
+
+        // ---------- focus ----------
+        this.register('@', {
+            description: 'Focus module: @ID (center in viewport, select)',
+            args: ['id'],
+            handler: (a, sys) => self._cmdFocus(a, sys),
         });
 
         // ---------- state / help ----------
@@ -448,6 +447,114 @@ export class CommandBus {
     //  Handlers
     // ============================================================
 
+    _cmdLive(a, sys) {
+        const raw = a?.id ?? a?.[0];
+
+        if (raw === undefined || raw === 'off' || raw === 0 || raw === '0') {
+            return sys.commandDock?.stopLive?.() ?? { stopped: false };
+        }
+
+        const panel = this._findModuleById(raw);
+        if (!panel) throw new Error(`module not found: id ${raw}`);
+
+        const targets = (panel.components || []).filter(c => {
+            const cls = c.constructor?.name;
+            return ['Knob','Slider','ButtonFlat','ButtonRadio','ButtonIncDec','ButtonText','PartSelector','TextEdit'].includes(cls);
+        });
+
+        if (targets.length === 0) throw new Error(`module ${raw} has no controls`);
+
+        sys.commandDock?.startLive?.(panel, targets);
+        return { id: panel.jsonId, controls: targets.length, hint: 'live on — change values, type "live off" to stop' };
+    }
+
+    _cmdMidiMap(a, sys) {
+        const raw = a?.addr ?? a?.[0];
+        if (raw === undefined) throw new Error('% : address required (e.g. "%14:2 cc=74 ch=1")');
+
+        const { id, param } = this._splitAddr(raw);
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        const found = this._resolveControl(panel, param);
+        if (found === null) throw new Error(`control not found: ${id}:${param}`);
+
+        const list = Array.isArray(found) ? found : [found];
+
+        const cc = a?.cc ?? a?.[1];
+        if (cc === undefined) {
+            return list.map(c => ({
+                paramId: c.parameterId ?? c.id,
+                midi: c.midiMapping || null,
+            }));
+        }
+
+        if (String(cc).toLowerCase() === 'clear' || String(cc).toLowerCase() === 'off') {
+            for (const c of list) c.midiMapping = null;
+            return { cleared: list.length };
+        }
+
+        const ccN = Number(cc);
+        const chN = Number(a?.ch ?? a?.channel ?? a?.[2] ?? 1);
+        if (!Number.isInteger(ccN) || ccN < 0 || ccN > 127) throw new Error('% : cc must be 0..127');
+        if (!Number.isInteger(chN) || chN < 1 || chN > 16) throw new Error('% : ch must be 1..16');
+
+        for (const c of list) c.midiMapping = { cc: ccN, channel: chN };
+        return { assigned: list.length, cc: ccN, channel: chN };
+    }
+
+    async _cmdInspect(a, sys, { raw = false } = {}) {
+        const name = a?.name ?? a?.[0];
+        if (!name) throw new Error('? : module name required (e.g. "?lfo")');
+
+        const loadedType = this._resolveModuleType(name);
+        let description, lib, displayType;
+
+        if (loadedType) {
+            description = sys.moduleFactory.moduleRegistry[loadedType];
+            lib = description.library || '?';
+            displayType = loadedType;
+        } else {
+            const found = await this._findModuleInLibraries(name);
+            if (!found) throw new Error(`module not found: "${name}" in any library`);
+            description = found.description;
+            lib = found.lib;
+            displayType = found.name;
+        }
+
+        const jacks = (cls) => (description.components || [])
+            .filter(c => c.componentType === cls)
+            .map(c => ({
+                connectorIndex: c.ConnectorIndex ?? null,
+                type: c.jackType || 'audio',
+                alias: c.alias || null,
+                isDefault: !!c.isDefault,
+                label: c.ConnectorName || '',
+            }));
+
+        const paramIds = (description.components || [])
+            .filter(c => ['Knob','Slider','ButtonFlat','ButtonRadio','ButtonIncDec','ButtonText','PartSelector','TextEdit']
+                .includes(c.componentType))
+            .map(c => c.id);
+
+        const info = {
+            type: displayType,
+            library: lib,
+            loaded: !!loadedType,
+            displayName: description.displayName || displayType,
+            category: description.category || 'custom',
+            status: description.status || 'dev',
+            gridHeight: description.gridHeight ?? null,
+            csoundType: description.type || displayType,
+            isUser: description.isUser === true,
+            inputs: jacks('Input'),
+            outputs: jacks('Output'),
+            paramIds,
+        };
+
+        if (raw) info.definition = description;
+        return info;
+    }
     // ============================================================
     //  Master volume
     // ============================================================
@@ -526,6 +633,104 @@ export class CommandBus {
             db: db === -Infinity ? '-inf' : Number(db.toFixed(2)),
             ui: ui == null ? null : Number(ui.toFixed(3)),
         };
+    }
+
+    _splitAddr(raw) {
+        if (raw && typeof raw === 'object' && raw.module !== undefined) {
+            return { id: raw.module, param: raw.jack };
+        }
+        const s = String(raw);
+        const i = s.indexOf(':');
+        if (i === -1) return { id: s, param: '*' };
+        return { id: s.slice(0, i), param: s.slice(i + 1) };
+    }
+
+    _resolveControl(panel, ref) {
+        if (!panel || !panel.components) return null;
+        const INTERACTIVE = new Set([
+            'Knob','Slider','ButtonFlat','ButtonRadio','ButtonIncDec','ButtonText','PartSelector','TextEdit',
+        ]);
+        const controls = panel.components.filter(c => INTERACTIVE.has(c.constructor?.name));
+
+        if (ref === '*' || ref === undefined) return controls;
+        if (typeof ref === 'number' || /^\d+$/.test(String(ref))) {
+            const n = Number(ref);
+            return controls.find(c => Number(c.parameterId ?? c.id) === n) || null;
+        }
+        return controls.find(c => String(c.id) === String(ref)) || null;
+    }
+
+    _controlValue(comp) {
+        if (typeof comp.getValue === 'function') return comp.getValue();
+        if (comp.value !== undefined) return comp.value;
+        if (comp.currentValue !== undefined) return comp.currentValue;
+        if (comp.selectedIndex !== undefined) return comp.selectedIndex;
+        return null;
+    }
+
+    _controlApply(comp, value) {
+        if (typeof comp.setValue === 'function') return comp.setValue(value);
+        comp.value = value;
+        comp.updateCsoundValue?.(value);
+    }
+
+    _cmdGet(a, sys) {
+        const raw = a?.addr ?? a?.[0];
+        if (raw === undefined) throw new Error('get: address required (e.g. "get 14:2" or "get 14:*")');
+
+        const { id, param } = this._splitAddr(raw);
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        const found = this._resolveControl(panel, param);
+        if (found === null) throw new Error(`control not found: ${id}:${param}`);
+        if (Array.isArray(found)) {
+            return {
+                id: panel.jsonId,
+                name: panel.jsonName || panel.title,
+                controls: found.map(c => ({
+                    paramId: c.parameterId ?? c.id,
+                    type: c.constructor?.name,
+                    label: c.label || c.text || '',
+                    value: this._controlValue(c),
+                    min: c.min, max: c.max,
+                    midi: c.midiMapping || null,
+                })),
+            };
+        }
+        return {
+            id: panel.jsonId,
+            paramId: found.parameterId ?? found.id,
+            type: found.constructor?.name,
+            label: found.label || found.text || '',
+            value: this._controlValue(found),
+            min: found.min, max: found.max,
+            midi: found.midiMapping || null,
+        };
+    }
+
+    _cmdSet(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+        const raw = a?.addr ?? a?.[0];
+        const val = a?.value ?? a?.[1];
+        if (raw === undefined) throw new Error('set: address required (e.g. "set 14:2 64")');
+        if (val === undefined) throw new Error('set: value required');
+
+        const { id, param } = this._splitAddr(raw);
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        const found = this._resolveControl(panel, param);
+        if (found === null) throw new Error(`control not found: ${id}:${param}`);
+
+        const list = Array.isArray(found) ? found : [found];
+        for (const c of list) this._controlApply(c, val);
+
+        sys._voiceDirty = true;
+        sys._fxDirty = true;
+        sys.forceRedraw?.();
+
+        return { id: panel.jsonId, applied: list.length, param, value: val };
     }
 
     // ============================================================
@@ -810,6 +1015,168 @@ export class CommandBus {
             from: `${from.panel.jsonId}:${from.jack.ConnectorIndex ?? '?'}`,
             to:   `${to.panel.jsonId}:${to.jack.ConnectorIndex ?? '?'}`,
         };
+    }
+
+    /**
+     * Найти модуль в библиотеках без регистрации в moduleFactory.
+     * @returns {Promise<{lib: string, name: string, description: object} | null>}
+     */
+    async _findModuleInLibraries(rawName) {
+        const q = String(rawName);
+        try {
+            const libs = await libraryStore.listLibraries();
+            if (!Array.isArray(libs)) return null;
+
+            const ql = q.toLowerCase();
+            const norm = (s) => String(s || '').toLowerCase().replace(/[\s_-]/g, '');
+            const qn = norm(q);
+
+            // user первым
+            const sorted = libs.slice().sort((a, b) => {
+                if (a.source === 'user' && b.source !== 'user') return -1;
+                if (b.source === 'user' && a.source !== 'user') return 1;
+                return 0;
+            });
+
+            for (const entry of sorted) {
+                const libName = entry.name || entry;
+                if (!libName) continue;
+                let mods;
+                try { mods = await libraryStore.listModules(libName); }
+                catch { continue; }
+                if (!Array.isArray(mods) || mods.length === 0) continue;
+
+                const pick = (pred) => {
+                    for (const m of mods) {
+                        const mName = typeof m === 'string' ? m : m?.name;
+                        if (mName && pred(mName)) return mName;
+                    }
+                    return null;
+                };
+                const match = pick(n => n === q)
+                           || pick(n => n.toLowerCase() === ql)
+                           || pick(n => norm(n) === qn);
+                if (!match) continue;
+
+                const data = await libraryStore.loadModule(libName, match);
+                if (!data || !data.description) continue;
+                return { lib: libName, name: match, description: data.description };
+            }
+        } catch (e) {
+            console.warn('[CommandBus] _findModuleInLibraries failed:', e?.message || e);
+        }
+        return null;
+    }
+
+    async _cmdFind(a, sys) {
+        const q = String(a?.q ?? a?.[0] ?? '').toLowerCase();
+
+        // 1. В патче
+        const inPatch = (sys.components || [])
+            .filter(c => c.constructor?.name === 'Panel')
+            .filter(p => {
+                if (!q) return true;
+                const n = String(p.jsonName || p.title || '').toLowerCase();
+                return n.includes(q);
+            })
+            .map(p => ({
+                id: p.jsonId,
+                name: p.jsonName || p.title || '?',
+                layer: p.layer || '?',
+                x: p.gridX,
+                y: p.gridY,
+            }));
+
+        // 2. В библиотеках (только при непустом q — иначе список огромный)
+        const inLibs = [];
+        if (q) {
+            try {
+                const libs = await libraryStore.listLibraries();
+                if (Array.isArray(libs)) {
+                    for (const entry of libs) {
+                        const libName = entry.name || entry;
+                        if (!libName) continue;
+                        let mods;
+                        try { mods = await libraryStore.listModules(libName); }
+                        catch { continue; }
+                        for (const m of (mods || [])) {
+                            const mName = typeof m === 'string' ? m : m?.name;
+                            if (!mName) continue;
+                            if (!mName.toLowerCase().includes(q)) continue;
+                            inLibs.push({
+                                name: mName,
+                                library: libName,
+                                source: entry.source || 'builtin',
+                                category: m?.category || null,
+                                status: m?.status || null,
+                            });
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('[CommandBus] _cmdFind libs failed:', e?.message || e);
+            }
+        }
+
+        return { patch: inPatch, libs: inLibs };
+    }
+
+    _cmdRemoveDisconnected(sys) {
+        if (sys.locked) throw new Error('patch is locked');
+
+        const panels = (sys.components || []).filter(c => c.constructor?.name === 'Panel');
+        const connectedIds = new Set();
+        for (const cable of (sys.patchManager?.cables || [])) {
+            const f = cable.fromJack?.parentModule?.jsonId;
+            const t = cable.toJack?.parentModule?.jsonId;
+            if (f !== undefined) connectedIds.add(String(f));
+            if (t !== undefined) connectedIds.add(String(t));
+        }
+
+        const toRemove = panels.filter(p => !connectedIds.has(String(p.jsonId)));
+        if (toRemove.length === 0) return { removed: 0 };
+
+        for (const p of toRemove) {
+            sys.removeModule(p, { silent: true });
+        }
+        sys.undoManager?.push?.(`Remove ${toRemove.length} unconnected modules`);
+        if (sys.csoundEngine?.state === 'running') {
+            sys._recompileDebounced?.();
+        }
+        sys.minimap?._markDirty?.();
+        return { removed: toRemove.length, ids: toRemove.map(p => p.jsonId) };
+    }
+
+    _cmdFocus(a, sys) {
+        const id = a?.id ?? a?.[0];
+        if (id === undefined || id === null) {
+            return (sys.components || [])
+                .filter(c => c.constructor?.name === 'Panel')
+                .filter(p => this._isModuleInViewport(p, sys))
+                .map(p => ({ id: p.jsonId, name: p.jsonName || p.title || '?', x: p.gridX, y: p.gridY }));
+        }
+
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        sys.selectModule(panel);
+
+        const worldX = (panel.gridX * BASE_STEP_X) + (panel.width || 0) / 2;
+        const worldY = (panel.gridY * BASE_STEP_Y) + (panel.height || 0) / 2;
+        sys.offsetX = window.innerWidth  / 2 - worldX * sys.scale;
+        sys.offsetY = window.innerHeight / 2 - worldY * sys.scale;
+        sys.forceRedraw?.();
+
+        return { id: panel.jsonId, name: panel.jsonName || panel.title, layer: panel.layer, x: panel.gridX, y: panel.gridY };
+    }
+
+    _isModuleInViewport(panel, sys) {
+        const sx = panel.gridX * BASE_STEP_X * sys.scale + sys.offsetX;
+        const sy = panel.gridY * BASE_STEP_Y * sys.scale + sys.offsetY;
+        const w = (panel.width || 0) * sys.scale;
+        const h = (panel.height || 0) * sys.scale;
+        return sx + w >= 0 && sy + h >= 0 &&
+               sx <= window.innerWidth && sy <= window.innerHeight;
     }
 
     _cmdListModules(sys) {

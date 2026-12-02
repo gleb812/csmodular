@@ -65,6 +65,15 @@ User libraries (desktop) live in `~/Documents/CsModular/libraries/`.
 | `↑` / `↓` (in terminal) | Command history |
 | `Tab` (in code) | Insert 4 spaces |
 
+## Command Terminal Examples
+
+?lfo                     inspect module (works before loading)
+get 14:*                 read all controls
+set 14:2 64              set knob 2 of module 14 to 64
+%14:2 cc=74 ch=1         map CC 74 → knob
+live 14                  stream control changes to the log
+/lfo                     find modules
+
 ## Project Structure
 
 ```

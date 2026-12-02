@@ -1512,7 +1512,7 @@ class ModularSystem {
     // можно добавить отдельный UI элемент
   }
 
-  async removeModule(module) {
+  async removeModule(module, opts = {}) {
       if (!module) return;
 
       if (this.csoundEngine && module.components) {
@@ -1595,7 +1595,9 @@ class ModularSystem {
       }
       this.minimap?._markDirty(); 
       if (!opts.silent) {
-          this.undoManager?.push('Delete module');
+          if (!opts.silent) {
+              this.undoManager?.push('Delete module');
+          }
       }
   }
 
@@ -2159,10 +2161,12 @@ class ModularSystem {
               this._recompileDebounced();
           }
           this.undoManager?.push('Add module');
+          return newModule;   
         }
       } catch (error) {
         console.error(`Ошибка при создании модуля ${moduleType}:`, error);
         this.showNotification(`❌ Ошибка: ${error.message}`);
+        return null;
       }
   }
 

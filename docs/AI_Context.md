@@ -67,7 +67,10 @@ OSC (`csp-cmd`), HTTP (`/csp/...` via bridge), terminal, future buttons.
 - **`system.commandBus`** — instance, created in `main.js` before `oscManager.onControl` proxy.
 - **`system._cmdVerbose`** (default `true`) — `verb` toggles. When `false`: no echo, no `✓`/`✗`; only data-bearing results (`help`/`lsmod`/`lsio`/`state`/`verb`) still print. Errors are silent.
 - **`new`** is registered in `CommandBus` (works from OSC/HTTP immediately) **but** `CommandDock` intercepts it for confirmation when `verbose=true` (`_pendingConfirm = 'new'`; repeat `new`/`y`/`yes` confirms, `no`/`n` cancels). `reset` is unconfirmed.
-- **Short CLI names** — `play`, `stop`, `reset`, `+`/`add`, `mv`, `rm`, `lsmod`, `lsio`, `con`, `dis`/`noc`, `vol`, `bpm`, `verb`, `save`/`load`, `state`, `help`/`list`. Long OSC/HTTP names (`module.add`, `module.remove`, `midi.send`, `osc.send`, `main.*`) are **registered as aliases to the same handlers** — do not rename them (public API).
+- **Short CLI names** — `play`, `stop`, `reset`, `+`/`add`, `mv`, `rm`, `lsmod`, `lsio`, `con`, `dis`/`noc`, `vol`, `bpm`, `midi`, `save`/`load`, `state`, `help`/`list`, `?`/`??`, `/`, `!`/`!!`, `@`, `get`, `set`, `%`, `live`.
+`?`/`??` inspect a module (loaded or not); `??` returns raw JSON definition.
+`/` find, `!`/`!!` remove, `@` focus, `get`/`set` control values, `%` MIDI map, `live` monitor.
+`probe`/`chk` removed — use `?`/`??`.
 - **Jack refs in CLI:** `ID:JACK` where `JACK` = `out` | `in` | `mod` | number | alias. Numbers resolve via `ConnectorIndex` first, then positional index. Bare `con 2 5` falls back to default out/in (ConnectorIndex `0`, then first).
 - **Module type resolution:** `+ NAME` is case-insensitive. If not in `moduleFactory.moduleRegistry` → `_ensureModuleLoaded` → then full scan via `libraryStore.listLibraries()` + `listModules(lib)` (user libs first), loading via `moduleFactory.loadModule(lib, match)`. `norm()` = lowercase, strip `[\s_-]` — so `mini-vu` / `minivu` / `MiniVU` all match.
 - **`mv`/`rm`/`lsmod`/`con`/`dis` address modules by `jsonId`** (stable, in patch JSON), **not** `moduleId` (internal `"LFO_3"`). `patchManager.findCablesByModule(moduleId)` uses `moduleId` — do **not** rely on it from CLI; filter `patchManager.cables` by `parentModule.jsonId`.
