@@ -154,6 +154,14 @@ export class PatchManager {
           this.system.csoundGen.removeCable(cable);
       }
 
+      // ⭐ Осциллограф: убираем канал, привязанный к этому кабелю
+      if (this.system?.scopeWindow?.removeChannel) {
+          this.system.scopeWindow.removeChannel(cable.id);
+      }
+      if (this.system?.csoundEngine?.unregisterScopeTable) {
+          this.system.csoundEngine.unregisterScopeTable(cable.id);
+      }
+
       // ⭐ Внутренний вызов из addCable — не дёргаем вариант/recompile,
       //    addCable сделает это один раз в конце с учётом ОБОИХ изменений.
       if (opts.silent) return;

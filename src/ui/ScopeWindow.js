@@ -6,7 +6,7 @@
 
 import { getCurrentTheme } from '../theme/currentTheme.js';
 
-const BUFFER_SIZE = 4096;          // должно совпадать с ftgen в CsoundGenerator
+const BUFFER_SIZE = 8192;          // должно совпадать с ftgen в CsoundGenerator
 const MAX_CHANNELS = 8;
 const DEFAULT_VIEW_SIZE = 1024;    // сколько сэмплов показывать на экран
 const MIN_VIEW_SIZE = 64;
@@ -27,11 +27,13 @@ export class ScopeWindow {
     constructor(system) {
         this.system = system;
         this.channels = new Map();   // cableId -> { cable, tableNum, color, visible, viewSize, voltDiv, offsetY, trigger, triggerLevel }
+        this._lastVersions = new Map();
         this.isVisible = false;
-
+        this._lastTriggerIdx = new Map();   // cableId -> int
         // Перетаскивание окна
         this._dragState = null;
-
+        this._hold = false;
+        this._frozenBuffers = new Map();   // cableId -> Float64Array (copy)
         // Рисование
         this._rafId = null;
         this._canvas = null;
@@ -169,6 +171,35 @@ export class ScopeWindow {
         };
         controls.appendChild(triggerToggle);
 
+        // Trigger level
+        controls.appendChild(this._makeControlGroup(
+            'Trig lvl', 'trigger-level',
+            (v) => this._forEachChannel(ch => ch.triggerLevel = v),
+            0, -1, 1, 0.01, 0.01,
+        ));
+
+        // Trigger mode
+        const trigMode = document.createElement('label');
+        trigMode.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer;';
+        trigMode.innerHTML = `
+            <select id="scope-trigger-mode" style="background:#222;color:#ddd;border:1px solid #444;border-radius:3px;font-size:11px;">
+                <option value="rising">Rising</option>
+                <option value="falling">Falling</option>
+            </select>`;
+        trigMode.querySelector('select').onchange = (e) => {
+            this._forEachChannel(ch => ch.triggerMode = e.target.value);
+        };
+        controls.appendChild(trigMode);
+
+        const holdToggle = document.createElement('label');
+        holdToggle.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer;';
+        holdToggle.innerHTML = `<input type="checkbox" id="scope-hold"> Hold`;
+        holdToggle.querySelector('input').onchange = (e) => {
+            this._hold = e.target.checked;
+            if (!this._hold) this._frozenBuffers.clear();
+        };
+        controls.appendChild(holdToggle);
+
         root.appendChild(header);
         root.appendChild(channelBar);
         root.appendChild(canvasWrap);
@@ -287,6 +318,7 @@ export class ScopeWindow {
             offsetY: 0,
             trigger: true,
             triggerLevel: 0,
+            triggerMode: 'rising', 
         });
 
         this._renderChannelBar();
@@ -295,6 +327,7 @@ export class ScopeWindow {
 
     removeChannel(cableId) {
         this.channels.delete(cableId);
+        this._lastVersions.delete(cableId);
         this._renderChannelBar();
         if (this.channels.size === 0) {
             // Не закрываем окно — пользователь сам закроет
@@ -408,22 +441,34 @@ export class ScopeWindow {
         const W = this._cssWidth;
         const H = this._cssHeight;
 
-        // Фон
-        ctx.fillStyle = theme.isLcd ? theme.getSurfaceColor() : '#0a0a0a';
+        // Background
+        ctx.fillStyle = '#0a0a0a';
         ctx.fillRect(0, 0, W, H);
 
-        // Сетка
+        // Grid
         this._drawGrid(ctx, W, H, theme);
 
-        // Центральная линия (0)
-        ctx.strokeStyle = theme.isLcd ? theme.getLineColor() : '#333';
+        // zero line (0)
+        ctx.strokeStyle = '#1a1a1a';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, H / 2);
         ctx.lineTo(W, H / 2);
         ctx.stroke();
 
-        // Каналы
+        const activeCh = [...this.channels.values()].find(ch => ch.visible && ch.trigger);
+        if (activeCh) {
+            const y = H / 2 - activeCh.triggerLevel * (H / 2);
+            ctx.strokeStyle = 'rgba(232, 197, 71, 0.4)';   // жёлтая полупрозрачная
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(W, y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // channels
         const engine = this.system.csoundEngine;
         if (!engine) {
             this._drawNoSignal(ctx, W, H, theme);
@@ -436,16 +481,27 @@ export class ScopeWindow {
             return;
         }
 
-        for (const ch of activeChannels) {
-            const buffer = engine.getScopeBuffer(ch.cableId);
-            if (!buffer || buffer.length === 0) continue;
+        // ⭐ HOLD: замораживаем первые буферы, дальше рисуем только их
+        if (this._hold) {
+            for (const ch of activeChannels) {
+                if (!this._frozenBuffers.has(ch.cableId)) {
+                    const buf = engine.getScopeBuffer(ch.cableId);
+                    if (buf && buf.length) this._frozenBuffers.set(ch.cableId, buf.slice());
+                }
+            }
+        }
 
+        for (const ch of activeChannels) {
+            const buffer = this._hold
+                ? this._frozenBuffers.get(ch.cableId)
+                : engine.getScopeBuffer(ch.cableId);
+            if (!buffer || buffer.length === 0) continue;
             this._drawChannel(ctx, ch, buffer, W, H, theme);
         }
     }
 
     _drawGrid(ctx, W, H, theme) {
-        ctx.strokeStyle = theme.isLcd ? theme.getGridStyle().color : '#1a1a1a';
+        ctx.strokeStyle = '#1a1a1a';
         ctx.lineWidth = 1;
         ctx.beginPath();
         const divsX = 8;
@@ -464,7 +520,7 @@ export class ScopeWindow {
     }
 
     _drawNoSignal(ctx, W, H, theme) {
-        ctx.fillStyle = theme.isLcd ? theme.getTextColor() : '#555';
+        ctx.fillStyle = '#555';
         ctx.font = '12px Arial';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -472,9 +528,12 @@ export class ScopeWindow {
     }
 
     _drawChannel(ctx, ch, buffer, W, H, theme) {
-        const viewSize = Math.min(ch.viewSize, buffer.length);
-        const startIdx = this._findTrigger(buffer, viewSize, ch.trigger ? ch.triggerLevel : null);
-
+        const viewSize = Math.max(MIN_VIEW_SIZE, Math.min(ch.viewSize, buffer.length));
+        const startIdx = this._findTrigger(
+            ch.cableId, buffer, viewSize,
+            ch.trigger ? ch.triggerLevel : null,
+            ch.triggerMode,
+        );
         // Индекс для отображения: от startIdx, viewSize сэмплов, с wrap по buffer.length
         const samples = new Float32Array(viewSize);
         for (let i = 0; i < viewSize; i++) {
@@ -500,37 +559,29 @@ export class ScopeWindow {
             else ctx.lineTo(x, y);
         }
         ctx.stroke();
-
         theme.clearGlow(ctx);
-
-        // Метка канала
-        ctx.fillStyle = ch.color;
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(`CH`, 4, 4 + (this.channels.size > 1 ? ch._index || 0 : 0));
     }
 
-    /**
-     * Найти индекс триггера: первый переход через triggerLevel снизу вверх.
-     * Если triggerLevel === null — не триггерим, возвращаем 0.
-     */
-    _findTrigger(buffer, viewSize, triggerLevel) {
+
+    _findTrigger(cableId, buffer, viewSize, triggerLevel, triggerMode = 'rising') {
         if (triggerLevel === null) return 0;
         const len = buffer.length;
-        // Ищем в первой половине буфера (чтобы waveform не «уезжал» в конец)
-        const searchEnd = len - viewSize;
+        const searchEnd = Math.min(viewSize * 2, len - 1);
         if (searchEnd <= 1) return 0;
 
         let prev = buffer[0];
         for (let i = 1; i < searchEnd; i++) {
             const cur = buffer[i];
-            if (prev < triggerLevel && cur >= triggerLevel) {
+            const hit = triggerMode === 'falling'
+                ? (prev > triggerLevel && cur <= triggerLevel)
+                : (prev < triggerLevel && cur >= triggerLevel);
+            if (hit) {
+                this._lastTriggerIdx.set(cableId, i);
                 return i;
             }
             prev = cur;
         }
-        return 0;
+        return this._lastTriggerIdx.get(cableId) ?? 0;
     }
 
     destroy() {
@@ -539,5 +590,6 @@ export class ScopeWindow {
             this._root.parentElement.removeChild(this._root);
         }
         this.channels.clear();
+        this._lastVersions.clear();
     }
 }

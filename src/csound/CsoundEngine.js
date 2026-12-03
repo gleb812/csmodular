@@ -28,6 +28,7 @@ export class CsoundEngine {
         this._scopeTables = new Map();     // cableId -> tableNum
         this._scopeBuffers = new Map();    // cableId -> Float64Array
         this._scopePollInterval = null;
+        this._scopeVersions = new Map();   // cableId -> int
     }
 
     // ============================================
@@ -190,6 +191,7 @@ export class CsoundEngine {
         this.instance = null;
         // ⭐ Только буферы чистим, но НЕ таблицы — они "декларация" того, что должно быть в Csound
         this._scopeBuffers.clear();
+        this._scopeVersions.clear();
     }
 
     // ============================================
@@ -489,6 +491,7 @@ export class CsoundEngine {
         if (!cableId) return;
         this._scopeTables.delete(cableId);
         this._scopeBuffers.delete(cableId);
+        this._scopeVersions.delete(cableId); 
     }
 
     getScopeBuffer(cableId) {
@@ -498,6 +501,7 @@ export class CsoundEngine {
     clearScopeChannels() {
         this._scopeTables.clear();
         this._scopeBuffers.clear();
+        this._scopeVersions.clear(); 
     }
 
     _ensureScopePolling() {
@@ -512,12 +516,21 @@ export class CsoundEngine {
                     const data = await this.instance.tableCopyOut(tableNum);
                     if (data) {
                         this._scopeBuffers.set(cableId, data);
+                        // ⭐ версия растёт только при реальном обновлении буфера
+                        this._scopeVersions.set(
+                            cableId,
+                            (this._scopeVersions.get(cableId) || 0) + 1,
+                        );
                     }
                 } catch (e) {
                     // тихо
                 }
             }
         }, 33);   // ~30 Hz
+    }
+
+    getScopeVersion(cableId) {
+        return this._scopeVersions.get(cableId) || 0;
     }
 
     // ============================================

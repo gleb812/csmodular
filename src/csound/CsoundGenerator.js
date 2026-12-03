@@ -472,7 +472,7 @@ export class CsoundGenerator {
         const fxLines = [];
 
         for (const [cableId, info] of this._scopeTables) {
-            ftgenLines.push(`giScope_${info.tableNum} ftgen ${info.tableNum}, 0, 4096, 2, 0`);
+            ftgenLines.push(`giScope_${info.tableNum} ftgen ${info.tableNum}, 0, 8192, 2, 0`);
 
             const cable = this._activeCables.find(c => c.id === cableId);
             const layer = cable?.fromJack?.parentModule?.layer || 'voice';

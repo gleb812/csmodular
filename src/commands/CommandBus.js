@@ -10,7 +10,7 @@
 //   rm <id>
 //   lsmod
 //   verb                — toggle verbose
-//   help / list
+//   help 
 //   midi.send  status=… data1=… data2=…
 //   osc.send   address=… args=…
 //   save, load, state
@@ -435,10 +435,6 @@ export class CommandBus {
         });
         this.register('help', {
             description: 'List all commands',
-            handler: () => self.list(),
-        });
-        this.register('list', {
-            description: 'Same as help',
             handler: () => self.list(),
         });
     }

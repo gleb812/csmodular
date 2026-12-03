@@ -40,6 +40,7 @@ import { Splash, getStartPatchPref } from './src/ui/Splash.js';
 import { UndoManager } from './src/UndoManager.js';
 import { LowerBar } from './src/ui/LowerBar.js';
 import { PatchBrowser } from './src/ui/PatchBrowser.js';
+import { ScopeWindow } from './src/ui/ScopeWindow.js';
 
 const DYNAMIC_COMPONENT_TYPES = new Set(['LED', 'MiniVU', 'Graph']);
 
@@ -141,6 +142,7 @@ class ModularSystem {
     this.undoManager = new UndoManager(this);
     this.patchBrowser = new PatchBrowser(this);
     this.csoundWindow = new CSoundWindow(this);
+    this.scopeWindow = new ScopeWindow(this);
     this.designSettings = new DesignSettingsPanel(this);
 
     this.collisionHighlight = {

@@ -67,7 +67,7 @@ OSC (`csp-cmd`), HTTP (`/csp/...` via bridge), terminal, future buttons.
 - **`system.commandBus`** — instance, created in `main.js` before `oscManager.onControl` proxy.
 - **`system._cmdVerbose`** (default `true`) — `verb` toggles. When `false`: no echo, no `✓`/`✗`; only data-bearing results (`help`/`lsmod`/`lsio`/`state`/`verb`) still print. Errors are silent.
 - **`new`** is registered in `CommandBus` (works from OSC/HTTP immediately) **but** `CommandDock` intercepts it for confirmation when `verbose=true` (`_pendingConfirm = 'new'`; repeat `new`/`y`/`yes` confirms, `no`/`n` cancels). `reset` is unconfirmed.
-- **Short CLI names** — `play`, `stop`, `reset`, `+`/`add`, `mv`, `rm`, `lsmod`, `lsio`, `con`, `dis`/`noc`, `vol`, `bpm`, `midi`, `save`/`load`, `state`, `help`/`list`, `?`/`??`, `/`, `!`/`!!`, `@`, `get`, `set`, `%`, `live`.
+- **Short CLI names** — `play`, `stop`, `reset`, `+`/`add`, `mv`, `rm`, `lsmod`, `lsio`, `con`, `dis`/`noc`, `vol`, `bpm`, `midi`, `save`/`load`, `state`, `help`, `?`/`??`, `/`, `!`/`!!`, `@`, `get`, `set`, `%`, `live`.
 `?`/`??` inspect a module (loaded or not); `??` returns raw JSON definition.
 `/` find, `!`/`!!` remove, `@` focus, `get`/`set` control values, `%` MIDI map, `live` monitor.
 `probe`/`chk` removed — use `?`/`??`.

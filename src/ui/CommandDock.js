@@ -438,8 +438,8 @@ export class CommandDock {
             return;
         }
 
-        // ⭐ help/list — печатаем всегда
-        if (name === 'help' || name === 'list') {
+        // ⭐ help
+        if (name === 'help') {
             this._printHelp(bus);
             return;
         }
