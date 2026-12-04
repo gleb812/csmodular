@@ -21,6 +21,7 @@
 
 import { BASE_STEP_X, BASE_STEP_Y, PANEL_GRID_WIDTH } from '../constants.js';
 import { libraryStore } from '../api/index.js';
+import { ScopeWindow } from '../ui/ScopeWindow.js';
 
 export class CommandBus {
     constructor(system) {
@@ -284,6 +285,11 @@ export class CommandBus {
             args: ['name'],
             handler: (a, sys) => self._cmdInspect(a, sys, { raw: true }),
         });
+        this.register('scope', {
+            description: 'Scope: scope ID[:JACK] | scope off [ID] | scope (list)',
+            args: ['id'],
+            handler: (a, sys) => self._cmdScope(a, sys),
+        });
 
         // --------- connect / disconnect -----------------
         this.register('con', {
@@ -442,6 +448,100 @@ export class CommandBus {
     // ============================================================
     //  Handlers
     // ============================================================
+
+    _cmdScope(a, sys) {
+        const raw = a?.id ?? a?.[0];
+
+        // --- list ---
+        if (raw === undefined) {
+            const list = [...(sys.scopeWindow?.channels?.values() || [])].map(ch => ({
+                cableId: ch.cableId,
+                from: ch.cable?.fromJack?.parentModule?.jsonId ?? null,
+                fromName: ch.cable?.fromJack?.parentModule?.jsonName || null,
+                jack: ch.cable?.fromJack?.ConnectorIndex ?? null,
+            }));
+            return { channels: list };
+        }
+
+        // --- off ---
+        if (String(raw).toLowerCase() === 'off') {
+            const id = a?.id2 ?? a?.[1];
+            const win = sys.scopeWindow;
+            if (!win) return { removed: 0 };
+
+            if (id === undefined) {
+                const n = win.channels.size;
+                for (const cableId of [...win.channels.keys()]) {
+                    win.removeChannel(cableId);
+                    sys.csoundEngine?.unregisterScopeTable?.(cableId);
+                }
+                if (sys.csoundEngine?.state === 'running') sys._recompileDebounced?.();
+                return { removed: n };
+            }
+
+            const panel = this._findModuleById(id);
+            if (!panel) throw new Error(`module not found: id ${id}`);
+            let removed = 0;
+            for (const [cableId, ch] of [...win.channels]) {
+                if (ch.cable?.fromJack?.parentModule === panel) {
+                    win.removeChannel(cableId);
+                    sys.csoundEngine?.unregisterScopeTable?.(cableId);
+                    removed++;
+                }
+            }
+            if (removed > 0 && sys.csoundEngine?.state === 'running') {
+                sys._recompileDebounced?.();
+            }
+            return { removed, id: panel.jsonId };
+        }
+
+        // --- add ---
+        const { id, param } = this._splitAddr(raw);
+        const panel = this._findModuleById(id);
+        if (!panel) throw new Error(`module not found: id ${id}`);
+
+        const jackRef = (param === '*' || param === undefined) ? 'out' : param;
+        const outJack = this._resolveJack(panel, 'out', jackRef);
+        if (!outJack) throw new Error(`output not found: ${id}:${jackRef}`);
+
+        const cable = (outJack.cables || [])[0] || null;
+        if (!cable) {
+            throw new Error(`no cable from output ${id}:${jackRef} (connect it first)`);
+        }
+
+        const csoundGen = sys.csoundGen;
+        const csoundEngine = sys.csoundEngine;
+        if (!csoundGen || !csoundEngine) throw new Error('Csound not available');
+
+        if (sys.scopeWindow?.channels?.has(cable.id)) {
+            sys.scopeWindow.show();
+            return {
+                already: true,
+                cableId: cable.id,
+                from: panel.jsonId,
+                jack: outJack.ConnectorIndex ?? null,
+            };
+        }
+
+        const tableNum = csoundGen.addScopeTable(cable);
+        if (tableNum === null) throw new Error('cable has no bus (is Csound running?)');
+
+        csoundEngine.registerScopeTable(cable.id, tableNum);
+        if (!sys.scopeWindow) {
+            sys.scopeWindow = new ScopeWindow(sys);
+        }
+        sys.scopeWindow.addChannel(cable.id, tableNum, cable);
+
+        if (csoundEngine.state === 'running') sys._recompileDebounced?.();
+
+        return {
+            cableId: cable.id,
+            from: panel.jsonId,
+            jack: outJack.ConnectorIndex ?? null,
+            table: tableNum,
+            note: 'first cable from this output',
+        };
+    }
 
     _cmdLive(a, sys) {
         const raw = a?.id ?? a?.[0];

@@ -1449,6 +1449,7 @@ class ModularSystem {
     // ⭐ Очищаем LED-каналы
     if (this.csoundEngine) {
         this.csoundEngine.clearLedChannels();
+        this.csoundEngine.clearScopeChannels?.();
     }
 
     // ⭐ Очищаем осциллограф

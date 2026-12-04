@@ -279,11 +279,13 @@ export class CommandDock {
     //  INPUT
     // ============================================================
     _onKeyDown(e) {
+        // Ctrl+C — только для live (как было)
         if (e.key === 'c' && e.ctrlKey && this._live) {
             e.preventDefault();
             this.stopLive();
             return;
         }
+
         if (e.key === 'Enter') {
             e.preventDefault();
             const line = this._input.value.trim();
@@ -293,12 +295,13 @@ export class CommandDock {
             this._histIdx = this._history.length;
             this._run(line);
         } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
             if (this._histIdx > 0) {
                 this._histIdx--;
                 this._input.value = this._history[this._histIdx] || '';
             }
-            e.preventDefault();
         } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
             if (this._histIdx < this._history.length - 1) {
                 this._histIdx++;
                 this._input.value = this._history[this._histIdx] || '';
@@ -306,7 +309,9 @@ export class CommandDock {
                 this._histIdx = this._history.length;
                 this._input.value = '';
             }
+        } else if (e.key === 'Tab') {
             e.preventDefault();
+            this._autocomplete();
         } else if (e.key === 'Escape') {
             this.setOpen(false);
         }
@@ -315,6 +320,25 @@ export class CommandDock {
     async _run(line) {
         const sys = this.system;
         const verbose = sys._cmdVerbose !== false;
+
+        // --- UI-only: очистка лога ---
+        if (line === 'cls' || line === 'clear') {
+            this._log.innerHTML = '';
+            this._printBanner();
+            return;
+        }
+
+        // --- UI-only: история ---
+        if (line === 'history' || line === 'hist') {
+            if (this._history.length === 0) {
+                this._print(`<span class="ln-info">(no history)</span>`);
+                return;
+            }
+            this._history.forEach((h, i) => {
+                this._print(`  ${String(i).padStart(3)}  <span class="ln-cmd">${this._esc(h)}</span>`);
+            });
+            return;
+        }
 
         // ⭐ подтверждение — до всего остального
         if (this._pendingConfirm) {
@@ -424,6 +448,16 @@ export class CommandDock {
             return;
         }
 
+        if (name === 'scope') {
+            const res = await bus.execute('scope', args);
+            if (!res.ok) {
+                if (verbose) this._print(`<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`);
+                return;
+            }
+            this._printScope(res.result);
+            return;
+        }
+
         if (name === '%') {
             const res = await bus.execute('%', args);
             if (!res.ok) { if (verbose) this._print(`<span class="ln-err">✗ ${this._esc(res.error || 'failed')}</span>`); return; }
@@ -514,6 +548,43 @@ export class CommandDock {
         }
     }
 
+    _printScope(result) {
+        if (!result) { this._print(`<span class="ln-info">(no data)</span>`); return; }
+
+        if (result.channels) {
+            if (result.channels.length === 0) {
+                this._print(`<span class="ln-info">(no scope channels)</span>`);
+                return;
+            }
+            this._print(`<span class="ln-info">scope channels (${result.channels.length}):</span>`);
+            for (const ch of result.channels) {
+                const id = String(ch.from ?? '?').padStart(3);
+                const name = String(ch.fromName || '?').padEnd(10);
+                const jack = String(ch.jack ?? '?').padStart(2);
+                this._print(`  <span class="ln-name">${this._esc(id)}</span>  ${this._esc(name)}  <span class="ln-args">out:${jack}</span>  <span class="ln-row">${this._esc(String(ch.cableId).slice(0,8))}</span>`);
+            }
+            return;
+        }
+
+        if (result.removed !== undefined) {
+            this._print(`<span class="ln-ok">✓ removed ${result.removed} scope channel(s)</span>`);
+            return;
+        }
+
+        if (result.already) {
+            this._print(`<span class="ln-info">already on scope (cable ${this._esc(String(result.cableId).slice(0,8))})</span>`);
+            return;
+        }
+
+        // add
+        this._print(
+            `<span class="ln-ok">✓ scope on </span>` +
+            `<span class="ln-name">${this._esc(String(result.from))}</span>` +
+            `<span class="ln-args">:${this._esc(String(result.jack ?? '?'))}</span>` +
+            `  <span class="ln-row">cable ${this._esc(String(result.cableId).slice(0,8))} → table ${this._esc(String(result.table))}</span>`
+        );
+    }
+
     _printFind(result) {
         if (!result) { this._print(`<span class="ln-info">(no data)</span>`); return; }
 
@@ -553,6 +624,37 @@ export class CommandDock {
         } else {
             const range = (info.min !== undefined && info.max !== undefined) ? ` [${info.min}..${info.max}]` : '';
             this._print(`  ${info.id}:${info.paramId}  <span class="ln-args">${this._esc(info.type)}</span>  ${this._esc(info.label || '')}  = ${this._esc(String(info.value))}${range}`);
+        }
+    }
+
+    _autocomplete() {
+        const val = this._input.value;
+        const bus = this.system.commandBus;
+        if (!bus) return;
+
+        // --- первое слово: имя команды ---
+        if (!val || !val.includes(' ')) {
+            const names = bus.list().map(c => c.name);
+            const matches = names.filter(n => n.startsWith(val));
+            if (matches.length === 1) {
+                this._input.value = matches[0] + ' ';
+            } else if (matches.length > 1) {
+                this._print(`<span class="ln-info">${matches.map(m => this._esc(m)).join('  ')}</span>`);
+            }
+            return;
+        }
+
+        // --- аргументы: показываем схему ---
+        const name = val.split(/\s+/)[0];
+        const def = bus.commands.get(name);
+        if (!def) {
+            this._print(`<span class="ln-err">✗ unknown command: ${this._esc(name)}</span>`);
+            return;
+        }
+        if (def.args) {
+            this._print(`<span class="ln-info">${this._esc(name)} (${def.args.map(a => this._esc(a)).join(', ')})</span>`);
+        } else {
+            this._print(`<span class="ln-info">${this._esc(name)} — no arguments</span>`);
         }
     }
 
@@ -612,6 +714,10 @@ export class CommandDock {
             const args = c.args ? `<span class="ln-args"> (${c.args.join(', ')})</span>` : '';
             this._print(`<span class="ln-name">  ${this._esc(c.name)}</span>${pad}<span class="ln-row">${this._esc(c.description || '')}</span>${args}`);
         }
+        // UI-only
+        this._print(`<span class="ln-info">── UI ──</span>`);
+        this._print(`<span class="ln-name">  cls</span>      <span class="ln-row">Clear terminal log</span>`);
+        this._print(`<span class="ln-name">  history</span>  <span class="ln-row">Show command history</span>`);
     }
 
     _printProbe(info) {
