@@ -78,6 +78,7 @@ export class Theme {
     /** Степень свечения 0..1 */
     getGlow() {
         if (this.isClassic) return 0;
+        if (!this.settings.lcd?.glowEnabled) return 0;   // ⭐ NEW
         return this.settings.lcd?.glow ?? 0.5;
     }
 
@@ -157,7 +158,7 @@ export class Theme {
                 fill: null,              // компонент использует свой typeColors
                 stroke: null,
                 strokeWidth: null,
-                glow: false,
+                glow: this.getGlow() > 0, 
                 centerFill: null,        // компонент использует свой centerColor
             };
         }

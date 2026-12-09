@@ -29,6 +29,8 @@ export class CsoundGenerator {
         // ⭐ FX bus counters (independent range, starts after all voice buses)
         this._audioFxBusCounter = 2;
         this._controlFxBusCounter = 2;
+        this._audioFxBusCount   = 2;   // ← добавить
+        this._controlFxBusCount = 2; 
         this._availableAudioFxBuses = [];
         this._availableControlFxBuses = [];
 
@@ -735,14 +737,11 @@ export class CsoundGenerator {
         this.log(`🔌 All cables cleared, zakinit reset`);
     }
     
-    /**
-     * Страховка инварианта: _count = max(_count, _counter).
-     */
     _updateZakInit() {
-        this._audioBusCount   = Math.max(this._audioBusCount,   this._audioBusCounter);
-        this._controlBusCount = Math.max(this._controlBusCount, this._controlBusCounter);
-        this._audioFxBusCount   = Math.max(this._audioFxBusCount,   this._audioFxBusCounter);
-        this._controlFxBusCount = Math.max(this._controlFxBusCount, this._controlFxBusCounter);
+        this._audioBusCount   = Math.max(this._audioBusCount   || 2, this._audioBusCounter   || 2);
+        this._controlBusCount = Math.max(this._controlBusCount || 2, this._controlBusCounter || 2);
+        this._audioFxBusCount   = Math.max(this._audioFxBusCount   || 2, this._audioFxBusCounter   || 2);
+        this._controlFxBusCount = Math.max(this._controlFxBusCount || 2, this._controlFxBusCounter || 2);
     }
     
     _getCableType(cable) {
@@ -769,21 +768,16 @@ export class CsoundGenerator {
         return 'audio';
     }
     
-    /**
-     * Получить строку zakinit.
-     * ⭐ При полифонии — умножаем число шин на количество голосов.
-     */
-     getZakInitString() {
+    getZakInitString() {
         const V = this._numVoices || 1;
-        const voiceAudio = V * (this._audioBusCount - 2);
-        const voiceCtrl  = V * (this._controlBusCount - 2);
-        const fxAudio    = this._audioFxBusCount - 2;
-        const fxCtrl     = this._controlFxBusCount - 2;
+        const voiceAudio = V * ((this._audioBusCount   || 2) - 2);
+        const voiceCtrl  = V * ((this._controlBusCount || 2) - 2);
+        const fxAudio    = (this._audioFxBusCount   || 2) - 2;
+        const fxCtrl     = (this._controlFxBusCount || 2) - 2;
         const totalAudio = 2 + voiceAudio + fxAudio;
         const totalCtrl  = 2 + voiceCtrl  + fxCtrl;
         return `zakinit ${totalAudio}, ${totalCtrl}`;
     }
-
     /**
      * Для каждого модуля в патче — читает его UDO, парсит variants,
      * сохраняет в moduleDef (moduleFactory.moduleRegistry[typeId]).

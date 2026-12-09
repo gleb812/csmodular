@@ -9,6 +9,7 @@ export const DEFAULT_THEME = {
     lcd: {
         color: '#4ec9c9',
         glow: 0.2,
+        glowEnabled: false,  
         panelOpacity: 0.15,
         lineWeight: 0.2,
     },

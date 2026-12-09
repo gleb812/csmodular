@@ -109,8 +109,14 @@ export class DesignSettingsPanel {
                 this.buildHexInput('lcd.color', settings.lcd.color),
             ]));
 
+            const glowEnabled = settings.lcd.glowEnabled === true;
+            const glowSlider = this.buildSlider('lcd.glow', 'Glow', settings.lcd.glow, 0, 1, 0.05);
+            // ⭐ Регулятор неактивен, пока рубильник выключен
+            this._setControlEnabled(glowSlider, glowEnabled, '⚠️ Off — GPU heavy');
+
             content.appendChild(this.buildSection('Appearance', [
-                this.buildSlider('lcd.glow', 'Glow', settings.lcd.glow, 0, 1, 0.05),
+                this.buildCheckbox('lcd.glowEnabled', 'Enable glow (GPU heavy)', glowEnabled),
+                glowSlider,
                 this.buildSlider('lcd.panelOpacity', 'Panel Opacity', settings.lcd.panelOpacity, 0, 0.5, 0.01),
                 this.buildSlider('lcd.lineWeight', 'Line Weight', settings.lcd.lineWeight, 0.5, 2, 0.05),
             ]));
@@ -577,6 +583,29 @@ export class DesignSettingsPanel {
         if (typeof v !== 'number') return String(v);
         if (v < 1) return v.toFixed(2);
         return v.toFixed(1);
+    }
+
+    /**
+     * Приглушить контрол (opacity + pointer-events), не удаляя его.
+     * Используется для glow-слайдера, пока рубильник выключен.
+     */
+    _setControlEnabled(el, enabled, hint = '') {
+        el.style.opacity = enabled ? '1' : '0.4';
+        el.style.pointerEvents = enabled ? 'auto' : 'none';
+        el.style.filter = enabled ? 'none' : 'grayscale(0.6)';
+
+        if (!enabled && hint) {
+            const hintEl = document.createElement('div');
+            hintEl.textContent = hint;
+            hintEl.style.cssText = `
+                font-size: 10px;
+                color: #c55;
+                margin-top: -6px;
+                margin-bottom: 8px;
+                padding-left: 2px;
+            `;
+            el.appendChild(hintEl);
+        }
     }
 
     makeDraggable(handle) {
