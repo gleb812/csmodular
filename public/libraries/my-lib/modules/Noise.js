@@ -3,9 +3,10 @@ export const NoiseModule = {
     type: 'Noise',
     defaultParams: [],
     displayName: 'Noise',
-    category: 'custom',
-    status: 'passable',
-    gridHeight: 3,
+    category: 'osc',
+    status: 'stable',
+    
+    gridHeight: 2,
     originalName: 'Noise',
     tooltip: 'Noise',
     customColor: null,
@@ -14,32 +15,33 @@ export const NoiseModule = {
     outputs: [1],
     components: [
         {
-            "componentType": "Output",
-            "id": "1",
-            "x": 160,
-            "y": 15,
-            "jackType": "audio",
-            "bandwidth": "dynamic",
-            "ConnectorName": "",
-            "ConnectorIndex": 0
+                "componentType": "Output",
+                "id": "1",
+                "x": 185,
+                "y": 10,
+                "jackType": "audio",
+                "bandwidth": "dynamic",
+                "ConnectorName": "",
+                "ConnectorIndex": 0
         },
         {
-            "componentType": "Knob",
-            "id": "2",
-            "x": 105,
-            "y": 10,
-            "infoFunc": 0,
-            "size": "medium",
-            "defaultValue": 64,
-            "mappingTable": "FLTfrq"
+                "componentType": "Knob",
+                "id": "2",
+                "x": 120,
+                "y": 4,
+                "infoFunc": 0,
+                "size": "medium",
+                "defaultValue": 64,
+                "mappingTable": "FLTfrq",
+                "csoundName": "Param2"
         },
         {
-            "componentType": "TextLabel",
-            "id": "3",
-            "x": 103,
-            "y": 33,
-            "text": "Tone",
-            "fontSize": 10
+                "componentType": "TextLabel",
+                "id": "3",
+                "x": 95,
+                "y": 10,
+                "text": "Tone",
+                "fontSize": 10
         }
-    ]
+]
 };

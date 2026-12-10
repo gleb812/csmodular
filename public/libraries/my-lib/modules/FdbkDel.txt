@@ -1,13 +1,13 @@
-; --- user prelude end ---
 ;@ map DLY_2s CLA000
 opcode FdbkDel, 0, kkkkk
 krate, kfeed, klev, kIn1, kOut1 xin
+ain1 zar kIn1
+
     ; --- mapping tables ---
     krate table krate, giDLY_2s
     kfeed table kfeed, giCLA000
     klev table klev, giCLA000
     ; ----------------------
-ain1 zar kIn1
 aout1 init 0
 ; --- module body ---
 ; Add your DSP code here
@@ -20,4 +20,3 @@ aout1 = atap * klev
 ; --- io epilogue ---
 zaw aout1, kOut1
 endop
-; --- user postlude ---

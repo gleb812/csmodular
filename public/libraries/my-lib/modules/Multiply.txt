@@ -1,0 +1,8 @@
+opcode Multiply, 0, kkk
+kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+ain2 zar kIn2
+
+aout1 = ain1 * ain2 
+zaw aout1, kOut1
+endop

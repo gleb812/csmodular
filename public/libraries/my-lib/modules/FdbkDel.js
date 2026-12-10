@@ -3,8 +3,9 @@ export const FdbkDelModule = {
     type: 'FdbkDel',
     defaultParams: [],
     displayName: 'FdbkDel',
-    category: 'custom',
+    category: 'fx',
     status: 'passable',
+    
     gridHeight: 3,
     originalName: 'FdbkDel',
     tooltip: 'FdbkDel',
@@ -41,8 +42,8 @@ export const FdbkDelModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "rate",
-                "mappingTable": "DLY_2s"
+                "mappingTable": "DLY_2s",
+                "csoundName": "rate"
         },
         {
                 "componentType": "Knob",
@@ -52,8 +53,8 @@ export const FdbkDelModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "feed",
-                "mappingTable": "CLA000"
+                "mappingTable": "CLA000",
+                "csoundName": "feed"
         },
         {
                 "componentType": "Knob",
@@ -63,8 +64,32 @@ export const FdbkDelModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "lev",
-                "mappingTable": "CLA000"
+                "mappingTable": "CLA000",
+                "csoundName": "lev"
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "6",
+                "x": 60,
+                "y": 33,
+                "text": "Rate",
+                "fontSize": 10
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "7",
+                "x": 118,
+                "y": 33,
+                "text": "Fdbk",
+                "fontSize": 10
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "8",
+                "x": 175,
+                "y": 33,
+                "text": "Out",
+                "fontSize": 10
         }
 ]
 };

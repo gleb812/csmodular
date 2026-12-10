@@ -27,7 +27,7 @@
     {
       "name": "FdbkDel",
       "displayName": "FdbkDel",
-      "category": "custom",
+      "category": "fx",
       "status": "passable"
     },
     {
@@ -55,8 +55,8 @@
       "status": "stable"
     },
     {
-      "name": "LFO",
-      "displayName": "LFO",
+      "name": "LFO2",
+      "displayName": "LFO2",
       "category": "custom",
       "status": "passable"
     },
@@ -85,6 +85,12 @@
       "status": "passable"
     },
     {
+      "name": "Multiply",
+      "displayName": "Multiply",
+      "category": "math",
+      "status": "stable"
+    },
+    {
       "name": "MultiSaw",
       "displayName": "MultiSaw",
       "category": "osc",
@@ -93,8 +99,8 @@
     {
       "name": "Noise",
       "displayName": "Noise",
-      "category": "custom",
-      "status": "passable"
+      "category": "osc",
+      "status": "stable"
     },
     {
       "name": "Outs2",
@@ -117,7 +123,7 @@
     {
       "name": "REV",
       "displayName": "REV",
-      "category": "custom",
+      "category": "fx",
       "status": "passable"
     },
     {
@@ -151,8 +157,8 @@
       "status": "stable"
     },
     {
-      "name": "TouchMe",
-      "displayName": "TouchMe",
+      "name": "TouchMe2",
+      "displayName": "TouchMe2",
       "category": "control",
       "status": "stable"
     },

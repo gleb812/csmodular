@@ -1,0 +1,36 @@
+;@ map LFOlow
+opcode LFO2, 0, kkkk
+kParam2, kParam5, kUni, kOut1 xin
+
+    ; --- mapping tables ---
+    kParam2 table kParam2, giLFOlow
+    ; ----------------------
+
+kout1 init 0
+if changed(kParam5) == 1 then
+    reinit REINIT
+endif
+
+REINIT:
+itype = i(kParam5) 
+kout lfo 1, kParam2, itype
+
+if kUni == 1 then
+if kParam2 < 3 then
+kout += 1
+kout *= 0.5
+endif
+goto Over
+endif
+
+if kUni == 0 then
+if kParam2 > 2 then
+kout *= 2
+kout -= 1
+endif
+endif
+
+Over:
+kout1 = kout
+zkw kout1, kOut1
+endop

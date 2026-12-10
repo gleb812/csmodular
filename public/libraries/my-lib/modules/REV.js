@@ -3,8 +3,9 @@ export const REVModule = {
     type: 'REV',
     defaultParams: [],
     displayName: 'REV',
-    category: 'custom',
+    category: 'fx',
     status: 'passable',
+    
     gridHeight: 3,
     originalName: 'REV',
     tooltip: 'REV',
@@ -73,8 +74,8 @@ export const REVModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "frq",
-                "mappingTable": "FLTfrq"
+                "mappingTable": "FLTfrq",
+                "csoundName": "frq"
         },
         {
                 "componentType": "Knob",
@@ -84,8 +85,8 @@ export const REVModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "size",
-                "mappingTable": "CLA000"
+                "mappingTable": "CLA000",
+                "csoundName": "size"
         },
         {
                 "componentType": "TextLabel",
@@ -103,8 +104,8 @@ export const REVModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "csoundName": "mix",
-                "mappingTable": "CLA000"
+                "mappingTable": "CLA000",
+                "csoundName": "mix"
         }
 ]
 };
