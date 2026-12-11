@@ -1,0 +1,39 @@
+;@ map ENVtim
+opcode ADR, 0, kkkkkk
+kD, kKB, kIn1, kIn2, kOut1, kOut2 xin
+ain1 zar kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kD table kD, giENVtim
+    ; ----------------------
+kTime init 0
+kEnv init 0
+kstate init 0
+
+kA /= 100
+kD /= 1000
+kS /= 127
+kR /= 1000
+
+kT trigger kin2, 0.000001, 0
+if kT == 1 then
+		if kstate == 1 then
+			kTime = 0
+			kEnv = 1
+		else
+			kstate = 1
+			kEnv = 1
+			kTime = 0
+		endif
+else
+		if kstate == 1 then
+			kTime += 1
+			kEnv = exp(-4.2*kTime/(kD*kr))
+		endif
+endif
+kout2 = kEnv
+aout1 = ain1 * kEnv
+zaw aout1, kOut1
+zkw kout2, kOut2
+endop

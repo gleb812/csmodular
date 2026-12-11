@@ -1,5 +1,5 @@
 opcode TouchMe2, 0, kkkk
-kParam1, kParam12, kOut1, kOut2 xin
+kParam1, kParam2, kOut1, kOut2 xin
 
 ; --- module body ---
 ; Add your DSP code here

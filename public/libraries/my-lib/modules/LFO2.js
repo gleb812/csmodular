@@ -3,7 +3,7 @@ export const LFO2Module = {
     type: 'LFO2',
     defaultParams: [],
     displayName: 'LFO2',
-    category: 'custom',
+    category: 'lfo',
     status: 'passable',
     
     gridHeight: 3,

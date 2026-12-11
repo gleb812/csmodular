@@ -48,7 +48,7 @@ export const TouchMe2Module = {
                 "initialState": false,
                 "mode": "momentary",
                 "returnState": false,
-                "csoundName": "Param12"
+                "csoundName": "Param2"
         },
         {
                 "componentType": "Output",

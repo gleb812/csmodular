@@ -3,8 +3,9 @@ export const MOOGModule = {
     type: 'MOOG',
     defaultParams: [],
     displayName: 'MOOG',
-    category: 'custom',
+    category: 'filter',
     status: 'passable',
+    
     gridHeight: 3,
     originalName: 'MOOG',
     tooltip: 'MOOG',
@@ -41,7 +42,8 @@ export const MOOGModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "mappingTable": "FLTfrq"
+                "mappingTable": "FLTfrq",
+                "csoundName": "Param3"
         },
         {
                 "componentType": "Knob",
@@ -51,7 +53,8 @@ export const MOOGModule = {
                 "infoFunc": 0,
                 "size": "medium",
                 "defaultValue": 64,
-                "mappingTable": "FLTeqq"
+                "mappingTable": "FLTeqq",
+                "csoundName": "Param5"
         },
         {
                 "componentType": "TextLabel",

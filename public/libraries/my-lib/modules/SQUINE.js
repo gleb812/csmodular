@@ -3,8 +3,9 @@ export const SQUINEModule = {
     type: 'SQUINE',
     defaultParams: [],
     displayName: 'SQUINE',
-    category: 'custom',
+    category: 'osc',
     status: 'passable',
+    
     gridHeight: 3,
     originalName: 'SQUINE',
     tooltip: 'SQUINE',
@@ -20,7 +21,8 @@ export const SQUINEModule = {
                 "y": 15,
                 "jackType": "audio",
                 "bandwidth": "dynamic",
-                "ConnectorName": ""
+                "ConnectorName": "",
+                "ConnectorIndex": 0
         },
         {
                 "componentType": "Input",
@@ -29,7 +31,8 @@ export const SQUINEModule = {
                 "y": 28,
                 "jackType": "audio",
                 "bandwidth": "dynamic",
-                "ConnectorName": ""
+                "ConnectorName": "",
+                "ConnectorIndex": 0
         },
         {
                 "componentType": "Knob",
