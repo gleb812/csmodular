@@ -7,6 +7,12 @@
       "status": "passable"
     },
     {
+      "name": "BUTTHP",
+      "displayName": "BUTTHP",
+      "category": "filter",
+      "status": "passable"
+    },
+    {
       "name": "BUTTLP",
       "displayName": "BUTTLP",
       "category": "filter",
@@ -130,6 +136,12 @@
       "name": "ROUTE2",
       "displayName": "ROUTE2",
       "category": "custom",
+      "status": "stable"
+    },
+    {
+      "name": "SEQ16",
+      "displayName": "SEQ16",
+      "category": "control",
       "status": "stable"
     },
     {

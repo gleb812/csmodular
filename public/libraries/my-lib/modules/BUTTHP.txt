@@ -1,0 +1,17 @@
+;@ map FLTfrq
+opcode BUTTHP, 0, kkkk
+kParam3, kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kParam3 += kin2 * 64
+    kParam3 table kParam3, giFLTfrq
+    ; ----------------------
+
+aout1 butterhp ain1, kParam3
+
+; --- module body ---
+; Add your DSP code here
+zaw aout1, kOut1
+endop
