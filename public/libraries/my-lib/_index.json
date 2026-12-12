@@ -31,12 +31,6 @@
       "status": "passable"
     },
     {
-      "name": "CVGate",
-      "displayName": "CVGate",
-      "category": "midi",
-      "status": "passable"
-    },
-    {
       "name": "FdbkDel",
       "displayName": "FdbkDel",
       "category": "fx",
@@ -79,6 +73,12 @@
       "status": "passable"
     },
     {
+      "name": "MIDIin",
+      "displayName": "MIDIin",
+      "category": "midi",
+      "status": "passable"
+    },
+    {
       "name": "MixFour",
       "displayName": "MixFour",
       "category": "mixer",
@@ -103,8 +103,8 @@
       "status": "stable"
     },
     {
-      "name": "MultiSaw",
-      "displayName": "MultiSaw",
+      "name": "MultiSaw2",
+      "displayName": "MultiSaw2",
       "category": "osc",
       "status": "passable"
     },
@@ -147,6 +147,12 @@
     {
       "name": "SEQ16",
       "displayName": "SEQ16",
+      "category": "control",
+      "status": "stable"
+    },
+    {
+      "name": "SEQval",
+      "displayName": "SEQval",
       "category": "control",
       "status": "stable"
     },

@@ -1,4 +1,4 @@
-opcode CVGate, 0, kki
+opcode MIDIin, 0, kki
 kOut1, kOut2, iVoiceId xin
 
 ; --- module body ---
@@ -7,7 +7,7 @@ SchanPitch sprintf "pch_%d", iVoiceId
 SchanGate  sprintf "gate_%d", iVoiceId
 kout1 chnget SchanPitch
 kout2  chnget SchanGate
-
+kout1 /= 127 ; to 0...1
 zkw kout1, kOut1
 zkw kout2, kOut2
 endop

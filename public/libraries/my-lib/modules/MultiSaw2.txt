@@ -1,17 +1,19 @@
 ;@ map OSCfrq CLA000 CLA001
-opcode MultiSaw, 0, kkkkkk
+opcode MultiSaw2, 0, kkkkkk
 kFreq, kVol, kDetune, kIn1, kOut1, kOut2 xin
+kin1 zkr kIn1
 
     ; --- mapping tables ---
     kFreq table kFreq, giOSCfrq
     kVol table kVol, giCLA000
     kDetune table kDetune, giCLA001
     ; ----------------------
-
-kin1 zkr kIn1
 if kIn1 == 1 goto NoPchIn
+kin1 limit kin1,0,1
+kin1 *= 127
 kFreq = cpsmidinn(kin1)
 NoPchIn:
+printk2 kin1
 ; --- module body ---
 ; Add your DSP code here
 kX = kDetune * 0.01

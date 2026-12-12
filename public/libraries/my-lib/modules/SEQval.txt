@@ -1,0 +1,154 @@
+opcode SEQval, 0, kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+kT0, kT1, kT2, kT3, kT4, kT5, kT6, kT7, kT8, kT9, kTA, kTB, kTC, kTD, kTE, kTF, kv0, kv1, kv2, kv3, kv4, kv5, kv6, kv7, kv8, kv9, kvA, kvB, kvC, kvD, kvE, kvF, kClk, kRst, kChain, kOut1, kLnk, kTrig, kVal xin
+kclk zkr kClk
+krst zkr kRst
+kchain zkr kChain
+kout1 init 0
+kndx init -1
+kActive init 0
+klnk init 0
+kPat[] fillarray i(kT0),i(kT1),i(kT2),i(kT3),i(kT4),i(kT5),i(kT6),i(kT7) ,i(kT8),i(kT9),i(kTA),i(kTB),i(kTC),i(kTD),i(kTE),i(kTF)
+kVat[] fillarray i(kv0),i(kv1),i(kv2),i(kv3),i(kv4),i(kv5),i(kv6),i(kv7) ,i(kv8),i(kv9),i(kvA),i(kvB),i(kvC),i(kvD),i(kvE),i(kvF)
+
+kturnOn trigger krst,0.001,0
+kturnOn2 trigger kchain,0.001,0 
+if (kturnOn != 0) || (kturnOn2 != 0) then
+kActive = 1
+klnk = 0
+kndx = -1
+endif
+
+if kActive == 1 goto Over
+if kChain != 1 goto Halt
+Over:
+
+if (changed(kT0)==1) then
+  kPat[0] = kT0
+endif
+if (changed(kT1)==1) then
+  kPat[1] = kT1
+endif
+if (changed(kT2)==1) then
+  kPat[2] = kT2
+endif
+if (changed(kT3)==1) then
+  kPat[3] = kT3
+endif
+if (changed(kT4)==1) then
+  kPat[4] = kT4
+endif
+if (changed(kT5)==1) then
+  kPat[5] = kT5
+endif
+if (changed(kT6)==1) then
+  kPat[6] = kT6
+endif
+if (changed(kT7)==1) then
+  kPat[7] = kT7
+endif
+if (changed(kT8)==1) then
+  kPat[8] = kT8
+endif
+if (changed(kT9)==1) then
+  kPat[9] = kT9
+endif
+if (changed(kTA)==1) then
+  kPat[10] = kTA
+endif
+if (changed(kTB)==1) then
+  kPat[11] = kTB
+endif
+if (changed(kTC)==1) then
+  kPat[12] = kTC
+endif
+if (changed(kTD)==1) then
+  kPat[13] = kTD
+endif
+if (changed(kTE)==1) then
+  kPat[14] = kTE
+endif
+if (changed(kTF)==1) then
+  kPat[15] = kTF
+endif
+; VALUES
+if (changed(kv0)==1) then
+  kVat[0] = kv0
+endif
+if (changed(kv1)==1) then
+  kVat[1] = kv1
+endif
+if (changed(kv2)==1) then
+  kVat[2] = kv2
+endif
+if (changed(kv3)==1) then
+  kVat[3] = kv3
+endif
+if (changed(kv4)==1) then
+  kVat[4] = kv4
+endif
+if (changed(kv5)==1) then
+  kVat[5] = kv5
+endif
+if (changed(kv6)==1) then
+  kVat[6] = kv6
+endif
+if (changed(kv7)==1) then
+  kVat[7] = kv7
+endif
+if (changed(kv8)==1) then
+  kVat[8] = kv8
+endif
+if (changed(kv9)==1) then
+  kVat[9] = kv9
+endif
+if (changed(kvA)==1) then
+  kVat[10] = kvA
+endif
+if (changed(kvB)==1) then
+  kVat[11] = kvB
+endif
+if (changed(kvC)==1) then
+  kVat[12] = kvC
+endif
+if (changed(kvD)==1) then
+  kVat[13] = kvD
+endif
+if (changed(kvE)==1) then
+  kVat[14] = kvE
+endif
+if (changed(kvF)==1) then
+  kVat[15] = kvF
+endif
+
+k1 trigger kclk, 0.001, 0
+if (kActive == 1) && (klnk == 1) then
+    kActive = 0
+    kndx = -1
+    goto Halt
+endif
+
+if (k1 != 0)&&(klnk != 1)&&(kturnOn2 != 1) then
+    if (kActive == 0) then
+        kActive = 1
+    endif
+    kndx += 1
+    if (kndx == 15) && (kLnk != 0) then ; if link has output cable
+        klnk = 1
+    endif
+    kndx = kndx%16
+endif
+
+Halt:
+if kndx < 0 then
+kout1 = 0
+else
+kout1 = kPat[kndx] * kActive
+kval = kVat[kndx] * kActive / 127
+endif
+ktrig = kout1 * k1 
+
+zkw kout1, kOut1
+zkw klnk, kLnk
+zkw ktrig, kTrig
+zkw kval, kVal
+endop
