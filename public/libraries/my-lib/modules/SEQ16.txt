@@ -7,7 +7,7 @@ kout1 init 0
 kndx init -1
 kActive init 0
 klnk init 0
-kPat[] fillarray i(kT0),i(kT1),i(kT2),i(kT3),i(kT4),i(kT5),i(kT6),i(kT7); ,i(kT8),i(kT9),i(kTA),i(kTB),i(kTC),i(kTD),i(kTE),i(kTF)
+kPat[] fillarray i(kT0),i(kT1),i(kT2),i(kT3),i(kT4),i(kT5),i(kT6),i(kT7) ,i(kT8),i(kT9),i(kTA),i(kTB),i(kTC),i(kTD),i(kTE),i(kTF)
 
 kturnOn trigger krst,0.001,0
 kturnOn2 trigger kchain,0.001,0 

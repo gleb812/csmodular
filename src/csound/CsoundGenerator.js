@@ -174,7 +174,8 @@ export class CsoundGenerator {
         const mappingFtgens = await this._collectMappingFtgens();
         
         this._fetchStats = { count: 0, ms: 0, byPath: {} };
-
+        const wtFtgens = this._collectWtFtgens();
+        const wtDefaults = this._generateWtDefaults();
         const includesList = Array.from(this.includes).sort();
         const udoTexts = await Promise.all(
             includesList.map(p => this._loadUdoByPath(p))
@@ -291,19 +292,24 @@ export class CsoundGenerator {
     massign 5,0
 
     giSin ftgen 1, 0, 16384, 10, 1
-    giCos ftgen 11, 0, 16384, 11, 1, 1
-    giTri ftgen 2, 0, 16384, 7, 0, 4096, 1, 8192, -1, 4096, 0
-    giTriF ftgen 24, 0, 16384, 7, -1, 8192, 1, 8192, -1
-    giSaw ftgen 3, 0, 16384, 7, 1, 16384, -1
-    giSqr50 ftgen 4, 0, 16384, 7, 1, 8192, 1, 0, -1, 8192, -1
-    giSqr25 ftgen 5, 0, 16384, 7, 1, 4096, 1, 0, -0.25, 12288, -0.25
-    giSqr10 ftgen 6, 0, 16384, 7, 1, 1024, 1, 0, -0.0625, 15360, -0.0625
-    giSq400 ftgen 21, 0, 16384, 7,1,41,1,0,0,16343,0
-    giSq96 ftgen 22, 0, 16384, 7,1,1366,1,0,0,15018,0
-    giSq16 ftgen 23, 0, 16384, 7,1,910,1,0,0,15474,0
+    ;giCos ftgen 11, 0, 16384, 11, 1, 1
+    ;giTri ftgen 2, 0, 16384, 7, 0, 4096, 1, 8192, -1, 4096, 0
+    ;giTriF ftgen 24, 0, 16384, 7, -1, 8192, 1, 8192, -1
+    ;giSaw ftgen 3, 0, 16384, 7, 1, 16384, -1
+    ;giSqr50 ftgen 4, 0, 16384, 7, 1, 8192, 1, 0, -1, 8192, -1
+    ;giSqr25 ftgen 5, 0, 16384, 7, 1, 4096, 1, 0, -0.25, 12288, -0.25
+    ;giSqr10 ftgen 6, 0, 16384, 7, 1, 1024, 1, 0, -0.0625, 15360, -0.0625
+    ;giSq400 ftgen 21, 0, 16384, 7,1,41,1,0,0,16343,0
+    ;giSq96 ftgen 22, 0, 16384, 7,1,1366,1,0,0,15018,0
+    ;giSq16 ftgen 23, 0, 16384, 7,1,910,1,0,0,15474,0
+    giWindow ftgen 24, 0, 16384, 20, 6 ; gaussian
     ;---------------------------------
     ; MAPPING TABLES (auto from value_maps.json)
     ${mappingFtgens}
+    ;---------------------------------
+    ; WAVETABLES (user-defined)
+    ${wtFtgens}
+    ${wtDefaults}
     ;---------------------------------
     ; SCOPE TABLES (oscilloscope ring buffers)
     ${scopeCode.ftgens}
@@ -361,6 +367,20 @@ export class CsoundGenerator {
      * Ищем строки вида:
      *   ;@ map FLTphs LFOlow
      */
+
+    _generateWtDefaults() {
+        const used = this.system?.wavetables || new Map();
+        const lines = [];
+        if (!used.has(1000)) {
+            lines.push('giWt1000 ftgen 1000, 0, 4096, 10, 1');   // синус
+        }
+        for (let n = 1001; n <= 1127; n++) {
+            if (used.has(n)) continue;
+            lines.push(`giWt${n} ftgen ${n}, 0, 2, 2, 0, 0`);     // пустая
+        }
+        return lines.join('\n');
+    }
+
     _extractMappingTablesFromUdo(udoText) {
         const names = [];
         if (!udoText) return names;
@@ -375,6 +395,21 @@ export class CsoundGenerator {
             });
         }
         return names;
+    }
+
+    _collectWtFtgens() {
+        const wt = this.system?.wavetables;
+        if (!wt || wt.size === 0) return '; no wavetables';
+
+        const lines = [];
+        const nums = [...wt.keys()].sort((a, b) => a - b);
+        for (const n of nums) {
+            const t = wt.get(n);
+            const size = t.size || this.system?.wavetableSize || 4096;
+            const params = (t.params || []).join(', ');
+            lines.push(`giWt${n} ftgen ${n}, 0, ${size}, ${t.gen}${params ? ', ' + params : ''}`);
+        }
+        return lines.join('\n');
     }
 
     async _collectMappingFtgens() {
@@ -410,7 +445,7 @@ export class CsoundGenerator {
         
         // 3. Генерируем ftgen
         const lines = [];
-        let tableNumber = 1000;
+        let tableNumber = 2000;
         const sortedNames = [...usedNames].sort();
         
         for (const name of sortedNames) {

@@ -256,6 +256,50 @@ export class CommandBus {
             },
         });
 
+        // ---------- wavetables ----------
+        this.register('ft', {
+            description: 'Wavetable: ft N [T S] GEN p... | ft 0 GEN p... (auto num)',
+            args: ['N', 'T', 'S', 'GEN', '...'],
+            handler: (a, sys) => self._cmdFt(a, sys),
+        });
+        this.register('ftsize', {
+            description: 'Set default wavetable size: ftsize N',
+            args: ['N'],
+            handler: (a, sys) => self._cmdFtSize(a, sys),
+        });
+        this.register('ftrm', {
+            description: 'Remove wavetable: ftrm N',
+            args: ['N'],
+            handler: (a, sys) => self._cmdFtRemove(a, sys),
+        });
+        this.register('ftdel', {
+            description: 'Alias → ftrm',
+            args: ['N'],
+            handler: (a, sys) => self._cmdFtRemove(a, sys),
+        });
+        this.register('ftcopy', {
+            description: 'Copy wavetable: ftcopy A B',
+            args: ['A', 'B'],
+            handler: (a, sys) => self._cmdFtCopy(a, sys),
+        });
+        this.register('ftmv', {
+            description: 'Move wavetable: ftmv A B',
+            args: ['A', 'B'],
+            handler: (a, sys) => self._cmdFtMove(a, sys),
+        });
+        this.register('ftls', {
+            description: 'List wavetables',
+            handler: (a, sys) => self._cmdFtList(sys),
+        });
+        this.register('ftld', {
+            description: 'Load wavetables from file (JSON)',
+            handler: (a, sys) => self._cmdFtLoad(sys),
+        });
+        this.register('ftsa', {
+            description: 'Save wavetables to file (JSON)',
+            handler: (a, sys) => self._cmdFtSave(sys),
+        });
+
         // ---------- add module ----------
         const addHandler = (a, sys) => self._cmdAddModule(a, sys);
 
@@ -442,6 +486,150 @@ export class CommandBus {
         this.register('help', {
             description: 'List all commands',
             handler: () => self.list(),
+        });
+    }
+
+    // ============================================================
+    //  Wavetables
+    _cmdFt(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+
+        const nums = [];
+        for (let i = 0; a[i] !== undefined; i++) nums.push(Number(a[i]));
+
+        if (nums.length < 4) {
+            throw new Error('ft: need at least N T S GEN (e.g. "ft 3 0 0 10 1")');
+        }
+
+        const [N, T, S, GEN, ...params] = nums;
+
+        if (T !== 0) throw new Error('ft: time must be 0');
+        if (!Number.isInteger(S) || S < 0) throw new Error('ft: S must be non-negative integer');
+        if (!Number.isInteger(GEN)) throw new Error('ft: GEN must be integer');
+        if (params.some(p => !Number.isFinite(p))) throw new Error('ft: params must be numbers');
+
+        // ⭐ N: 0 = авто, иначе нормализуем (3 → 1003)
+        let target = N;
+        if (target === 0) {
+            target = sys._wtNextFreeNum();
+            if (target === null) throw new Error('ft: no free wavetable slot (1000..1127 full)');
+        } else {
+            target = sys._normalizeWtNum(target);
+        }
+
+        sys.addWavetable(target, GEN, params, S);
+        sys._recompileDebounced?.();
+
+        return { num: target, gen: GEN, params, size: S || sys.wavetableSize };
+    }
+
+    _cmdFtSize(a, sys) {
+        const n = a?.N ?? a?.[0];
+        if (n === undefined) {
+            return { ftsize: sys.wavetableSize };
+        }
+        sys.setWavetableSize(n);
+        return { ftsize: sys.wavetableSize };
+    }
+
+    _cmdFtRemove(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+        const n = a?.N ?? a?.[0];
+        if (n === undefined) throw new Error('ftrm: N required');
+        sys.removeWavetable(n);
+        sys._recompileDebounced?.();
+        return { removed: Number(n) };
+    }
+
+    _cmdFtCopy(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+        const from = a?.A ?? a?.[0];
+        const to   = a?.B ?? a?.[1];
+        if (from === undefined || to === undefined) throw new Error('ftcopy: A B required');
+        sys.copyWavetable(from, to);
+        sys._recompileDebounced?.();
+        return { from: Number(from), to: Number(to) };
+    }
+
+    _cmdFtMove(a, sys) {
+        if (sys.locked) throw new Error('patch is locked');
+        const from = a?.A ?? a?.[0];
+        const to   = a?.B ?? a?.[1];
+        if (from === undefined || to === undefined) throw new Error('ftmv: A B required');
+        sys.moveWavetable(from, to);
+        sys._recompileDebounced?.();
+        return { from: Number(from), to: Number(to) };
+    }
+
+    _cmdFtList(sys) {
+        const wt = sys.wavetables;
+        const list = [];
+        for (const [num, t] of [...wt.entries()].sort((a,b)=>a[0]-b[0])) {
+            list.push({ num, gen: t.gen, params: t.params, size: t.size });
+        }
+        return { ftsize: sys.wavetableSize, count: list.length, tables: list };
+    }
+
+    async _cmdFtLoad(sys) {
+        // ⚠️ v1: через file input (браузер). В Tauri — через dialog plugin.
+        //     Для v1 сделаем browser-only + graceful fallback.
+        const text = await this._readJsonFileViaInput();
+        if (!text) throw new Error('ftld: no file selected');
+        const data = JSON.parse(text);
+        if (!data || typeof data !== 'object') throw new Error('ftld: invalid JSON');
+
+        const ftsize = data.ftsize ?? data.size;
+        if (Number.isInteger(ftsize)) sys.setWavetableSize(ftsize);
+
+        const tables = Array.isArray(data.tables) ? data.tables : [];
+        sys.wavetables.clear();
+        for (const t of tables) {
+            if (!Number.isInteger(t.num) || !Number.isInteger(t.gen)) continue;
+            sys.addWavetable(t.num, t.gen, t.params || [], t.size || 0);
+        }
+        sys._recompileDebounced?.();
+        return { loaded: tables.length, ftsize: sys.wavetableSize };
+    }
+
+    async _cmdFtSave(sys) {
+        const data = {
+            ftsize: sys.wavetableSize,
+            tables: [...sys.wavetables.entries()]
+                .sort((a,b)=>a[0]-b[0])
+                .map(([num, t]) => ({ num, gen: t.gen, params: t.params, size: t.size })),
+        };
+        const json = JSON.stringify(data, null, 2);
+
+        // ⚠️ v1: браузер — download. Tauri — dialog.save().
+        if (typeof window !== 'undefined' && window.__TAURI__) {
+            // Tauri: файл через dialog + fs (потребует capabilities)
+            // Для v1 — fallback в download.
+        }
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'wavetables.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        return { saved: data.tables.length, ftsize: data.ftsize };
+    }
+
+    _readJsonFileViaInput() {
+        return new Promise((resolve) => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.onchange = () => {
+                const f = input.files?.[0];
+                if (!f) return resolve(null);
+                const r = new FileReader();
+                r.onload = () => resolve(String(r.result || ''));
+                r.onerror = () => resolve(null);
+                r.readAsText(f);
+            };
+            input.click();
         });
     }
 

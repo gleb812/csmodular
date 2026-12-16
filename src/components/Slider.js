@@ -3,7 +3,7 @@ import { BaseComponent } from './BaseComponent.js';
 import { getCurrentTheme } from '../theme/currentTheme.js';
 
 export class Slider extends BaseComponent {
-    constructor(x, y, width = 12, height = 80, min = 0, max = 100, value = 50) {
+    constructor(x, y, width = 12, height = 60, min = 0, max = 127, value = 64) {
         super(x, y, width, height);
         
         this.supportsDrag = true;
@@ -149,6 +149,33 @@ export class Slider extends BaseComponent {
 
     static getPropertySchema() {
         return [
+            {
+                key: 'width',
+                label: 'Width',
+                type: 'number',
+                min: 6, max: 40, step: 1,
+                afterChange: (comp, v) => { comp.width = v; },
+                help: 'Slider width in pixels',
+            },
+            {
+                key: 'height',
+                label: 'Height',
+                type: 'number',
+                min: 20, max: 200, step: 1,
+                afterChange: (comp, v) => { comp.height = v; },
+                help: 'Slider height in pixels',
+            },
+            {
+                key: 'value',
+                label: 'Default Value',
+                type: 'number',
+                afterChange: (comp, v) => {
+                    // ⭐ Клампим в [min, max]
+                    const clamped = Math.max(comp.min, Math.min(comp.max, v));
+                    comp.value = clamped;
+                },
+                help: 'Initial value when module is instantiated',
+            },
             {
                 key: 'mappingTable',
                 label: 'Mapping Table',

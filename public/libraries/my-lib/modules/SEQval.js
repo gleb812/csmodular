@@ -5,7 +5,7 @@ export const SEQvalModule = {
     displayName: 'SEQval',
     category: 'control',
     status: 'stable',
-    needsVoiceId: true,
+    
     gridHeight: 6,
     originalName: 'SEQval',
     tooltip: 'SEQval',

@@ -10,9 +10,9 @@ export class Knob extends BaseComponent {
     };
     
     static SIZE_VALUES = {
-        small: 18,
-        medium: 20,
-        big: 22
+        small: 16,
+        medium: 24,
+        big: 36
     };
 
     constructor(x, y, size = 'medium', min = 0, max = 100, value = 50, showZeroIndicator = false, infoFunc = 0) {
@@ -377,6 +377,33 @@ export class Knob extends BaseComponent {
 
     static getPropertySchema() {
         return [
+            {
+                key: 'sizeParam',
+                label: 'Size',
+                type: 'select',
+                options: [
+                    { value: 'small',  label: 'Small' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'big',    label: 'Big' },
+                ],
+                afterChange: (comp, value) => {
+                    const px = Knob.SIZE_VALUES[value] || Knob.SIZE_VALUES.medium;
+                    comp.actualSize = px;
+                    comp.width = px;
+                    comp.height = px;
+                },
+                help: 'Knob diameter',
+            },
+            {
+                key: 'value',
+                label: 'Default Value',
+                type: 'number',
+                afterChange: (comp, v) => {
+                    const clamped = Math.max(comp.min, Math.min(comp.max, v));
+                    comp.value = clamped;
+                },
+                help: 'Initial value when module is instantiated',
+            },
             {
                 key: 'mappingTable',
                 label: 'Mapping Table',

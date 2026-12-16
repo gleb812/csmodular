@@ -206,7 +206,10 @@ class ModularSystem {
     // ⭐ Mapping tables
     this.mappingTables = new MappingTables();
     this.mappingTables.load();
-
+    // ⭐ Wavetables (1000..1127)
+    this.wavetables = new Map();      // num -> { gen, params, size }
+    this.wavetableSize = 4096;        // default size
+    this.wavetables.set(1000, { gen: 10, params: [1], size: 0 });
     // Csound Generator (генерирует ORC)
     this.csoundGen = new CsoundGenerator();
     this.csoundGen.system = this; 
@@ -1102,11 +1105,11 @@ class ModularSystem {
   }
 
   exportPatch() {
-    // Это будет использоваться для "Save" (сохранить с текущим именем)
+    // Save
     if (this.currentPatchFilename) {
       this.savePatch(this.currentPatchFilename);
     } else {
-      // Если имени нет - вызываем Save As
+      //  Save As
       this.savePatchAs();
     }
   }
@@ -1121,7 +1124,13 @@ class ModularSystem {
           modules: modulesData,
           cables: cablesData,
           stickers: this.stickers.map(s => s.toJSON()),
-          design: this.collectDesignForExport(),   // ⭐ NEW
+          design: this.collectDesignForExport(),
+          wavetables: {
+              ftsize: this.wavetableSize,
+              tables: [...this.wavetables.entries()]
+                  .sort((a, b) => a[0] - b[0])
+                  .map(([num, t]) => ({ num, gen: t.gen, params: t.params, size: t.size })),
+          },
           textpad: '',
       };
   }
@@ -1458,6 +1467,9 @@ class ModularSystem {
         this.scopeWindow._renderChannelBar();
         this.scopeWindow.hide();
     }
+
+    this.wavetables.clear();
+    this.wavetables.set(1000, { gen: 10, params: [1], size: 0 });
   }
 
   generateModuleId() {
@@ -1514,6 +1526,82 @@ class ModularSystem {
     // Если нужно обновлять счётчики в реальном времени
     // можно добавить отдельный UI элемент
   }
+
+  // ── Wavetables ───────────────────────────────────────────────
+  static WT_MIN = 1000;
+  static WT_MAX = 1127;
+
+  _wtNextFreeNum() {
+      for (let n = ModularSystem.WT_MIN; n <= ModularSystem.WT_MAX; n++) {
+          if (!this.wavetables.has(n)) return n;
+      }
+      return null;
+  }
+
+  /**
+   * Нормализовать номер wavetable.
+   *   0        → 0   (авто-номер, только для ft)
+   *   1..127   → 1000 + n  (короткая форма)
+   *   1000..1127 → n     (полная форма)
+   */
+  _normalizeWtNum(n, { allowZero = false } = {}) {
+      const v = Number(n);
+      if (!Number.isInteger(v)) throw new Error(`wavetable number must be integer: ${n}`);
+      if (v === 0) {
+          if (allowZero) return 0;
+          throw new Error('wavetable number 0 is only valid for ft (auto)');
+      }
+      if (v >= 1 && v <= 127) return 1000 + v;
+      if (v >= 1000 && v <= 1127) return v;
+      throw new Error(`wavetable number out of range: ${n} (use 1..127 or 1000..1127)`);
+  }
+
+  addWavetable(num, gen, params, size = 0) {
+      const n = this._normalizeWtNum(num, { allowZero: false });
+      if (!Number.isInteger(n) || n < ModularSystem.WT_MIN || n > ModularSystem.WT_MAX) {
+          throw new Error(`wavetable number must be ${ModularSystem.WT_MIN}..${ModularSystem.WT_MAX}`);
+      }
+      if (!Number.isInteger(gen)) throw new Error('gen must be integer');
+      if (!Array.isArray(params)) throw new Error('params must be array');
+      const s = size > 0 ? Number(size) : this.wavetableSize;
+      if (size > 0 && (size < 256 || size > 65536)) {
+          throw new Error('wavetable size must be 256..65536');
+      }
+      this.wavetables.set(n, { gen, params, size: s });
+      return n;
+  }
+
+  removeWavetable(num) {
+      const n = this._normalizeWtNum(num, { allowZero: false });
+      if (!this.wavetables.has(n)) throw new Error(`wavetable ${n} not found`);
+      this.wavetables.delete(n);
+  }
+
+  copyWavetable(from, to) {
+      const f = this._normalizeWtNum(from);
+      const t = this._normalizeWtNum(to);
+      if (!this.wavetables.has(f)) throw new Error(`wavetable ${f} not found`);
+      const src = this.wavetables.get(f);
+      this.wavetables.set(t, { gen: src.gen, params: [...src.params], size: src.size });
+      return { from: f, to: t };
+  }
+
+  moveWavetable(from, to) {
+      const f = this._normalizeWtNum(from);
+      const t = this._normalizeWtNum(to);
+      this.copyWavetable(f, t);
+      this.removeWavetable(f);
+      return { from: f, to: t };
+  }
+
+  setWavetableSize(n) {
+      const v = Number(n);
+      if (!Number.isInteger(v) || v < 256 || v > 65536) {
+          throw new Error('ftsize must be 256..65536');
+      }
+      this.wavetableSize = v;
+  }
+
 
   async removeModule(module, opts = {}) {
       if (!module) return;

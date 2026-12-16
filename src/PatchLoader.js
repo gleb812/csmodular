@@ -45,10 +45,23 @@ export class PatchLoader {
             onProgress(total ? done / total : 0, label);
         };
 
-        // ⭐ NEW — применить дизайн из патча ДО создания модулей
-        //    (grid.multX/multY влияет на snap при createModuleFromDef)
         if (patchData.design) {
             this.applyDesignFromPatch(patchData.design);
+        }
+
+        // ⭐ Wavetables
+        this.system.wavetables.clear();
+        if (patchData.wavetables && typeof patchData.wavetables === 'object') {
+            if (Number.isInteger(patchData.wavetables.ftsize)) {
+                this.system.setWavetableSize(patchData.wavetables.ftsize);
+            }
+            for (const t of (patchData.wavetables.tables || [])) {
+                if (!Number.isInteger(t.num) || !Number.isInteger(t.gen)) continue;
+                this.system.addWavetable(t.num, t.gen, t.params || [], t.size || 0);
+            }
+        } else {
+            // ⭐ старый патч без wavetables — дефолтная синусоида
+            this.system.wavetables.set(1000, { gen: 10, params: [1], size: 0 });
         }
 
         dlog(`📦 Found ${patchData.modules.length} modules, ...`);

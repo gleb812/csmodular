@@ -1,0 +1,366 @@
+{
+  "filename": "export.json",
+  "modules": [
+    {
+      "name": "SEQ16",
+      "library": "my-lib",
+      "id": 2,
+      "type": "SEQ16",
+      "parameters": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 31,
+      "vpos": 4,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "LFO2",
+      "library": "my-lib",
+      "id": 3,
+      "type": "LFO2",
+      "parameters": "[0,0,110.67250000000003,0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 10,
+      "vpos": 6,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "Noise",
+      "library": "my-lib",
+      "id": 5,
+      "type": "Noise",
+      "parameters": "[0,0,64]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 45,
+      "vpos": 20,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "Outs2",
+      "library": "my-lib",
+      "id": 6,
+      "type": "Outs2",
+      "parameters": "[0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 44,
+      "vpos": 39,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "SEQ16",
+      "library": "my-lib",
+      "id": 7,
+      "type": "SEQ16",
+      "parameters": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 22,
+      "vpos": 14,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "TouchMe2",
+      "library": "my-lib",
+      "id": 8,
+      "type": "TouchMe2",
+      "parameters": "[0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 24,
+      "vpos": 25,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "MixFour",
+      "library": "my-lib",
+      "id": 9,
+      "type": "MixFour",
+      "parameters": "[]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 10,
+      "vpos": 19,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "EnvR",
+      "library": "user",
+      "id": 10,
+      "type": "EnvR",
+      "parameters": "[0,0,0,0,0,40.187499999999986,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 28,
+      "vpos": 33,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "FdbkDel",
+      "library": "my-lib",
+      "id": 11,
+      "type": "FdbkDel",
+      "parameters": "[0,0,0,28.75749999999998,32.56749999999998,87.81250000000001]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 56,
+      "vpos": 31,
+      "customColor": null,
+      "midiMappings": []
+    }
+  ],
+  "cables": [
+    {
+      "from": {
+        "module": "LFO2",
+        "id": 3,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "LFO2",
+        "id": 3,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 7,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 7,
+        "jack": 2,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "SEQ16",
+        "id": 7,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 2,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "TouchMe2",
+        "id": 8,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "SEQ16",
+        "id": 7,
+        "jack": 2,
+        "pin": "out"
+      },
+      "to": {
+        "module": "MixFour",
+        "id": 9,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 2,
+        "pin": "out"
+      },
+      "to": {
+        "module": "MixFour",
+        "id": 9,
+        "jack": 2,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "MixFour",
+        "id": 9,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "EnvR",
+        "id": 10,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "Noise",
+        "id": 5,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "EnvR",
+        "id": 10,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "EnvR",
+        "id": 10,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "Outs2",
+        "id": 6,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "EnvR",
+        "id": 10,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "FdbkDel",
+        "id": 11,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "FdbkDel",
+        "id": 11,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "Outs2",
+        "id": 6,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    }
+  ],
+  "stickers": [],
+  "design": {
+    "lcd": {
+      "color": "#d989c9",
+      "glow": 0.3,
+      "panelOpacity": 0,
+      "lineWeight": 0.55
+    },
+    "cables": {
+      "audioWidth": 2,
+      "controlWidth": 1.75,
+      "glow": false
+    },
+    "background": {
+      "image": "#000000",
+      "parallax": true,
+      "parallaxStrength": 20
+    },
+    "grid": {
+      "multX": 1,
+      "multY": 1,
+      "snap": false,
+      "size": 4
+    }
+  },
+  "textpad": ""
+}

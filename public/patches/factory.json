@@ -31,6 +31,14 @@
       "category": "demo",
       "version": "1.0.0",
       "short_description": "Demo patch for LFO+filter"
+    },
+    {
+      "file": "2xSEQ.json",
+      "name": "Cascaded sequencers with delay",
+      "author": "CsModular",
+      "category": "demo",
+      "version": "1.0.0",
+      "short_description": "Demo patch for sequencer"
     }
   ]
 }
