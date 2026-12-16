@@ -1,0 +1,15 @@
+;@ map CLA000
+opcode LEV2, 0, kkk
+kParam1, kParam3, kOut1 xin
+
+    ; --- mapping tables ---
+    kParam1 table kParam1, giCLA000
+    ; ----------------------
+
+if kParam3 == 1 then
+kout1 = kParam1 - 0.5
+else
+kout1 = kParam1
+endif
+zkw kout1, kOut1
+endop

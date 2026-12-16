@@ -1,0 +1,20 @@
+;@ map CLA000 CLA001 OSCfrq
+opcode SQUINE2, 0, kkkkkk
+kClip, kSkew, kFreq, kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kClip table kClip, giCLA000
+    kSkew table kSkew, giCLA001
+    kFreq table kFreq, giOSCfrq
+    ; ----------------------
+if kIn2 == 1 goto NoPchIn
+kin2 limit kin2,0,1
+kin2 *= 127
+kFreq = cpsmidinn(kin2)
+NoPchIn:
+
+aout1 squinewave a(kFreq),a(kClip), a(kSkew), ain1
+zaw aout1, kOut1
+endop

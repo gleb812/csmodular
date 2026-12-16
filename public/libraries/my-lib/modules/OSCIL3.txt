@@ -1,0 +1,24 @@
+;@ map MID000
+opcode OSCIL3, 0, kkkk
+kpch, kWT, kIn1, kOut1 xin
+kin1 zkr kIn1
+
+    ; --- mapping tables ---
+    kWT table kWT, giMID000
+    ; ----------------------
+
+if changed(kWT) == 1 then
+    reinit REINIT
+endif
+kFreq = cpsmidinn(kpch)
+if kIn1 == 1 goto NoPchIn ; not connected
+kin1 limit kin1,0,1 ; avoid bi-polarity
+kin1 *= 127 ; full-scale midi range
+kFreq = cpsmidinn(kin1) 
+NoPchIn:
+
+REINIT:
+iWT = i(kWT) + 1000 ; WT starts from 1000
+aout1 oscil3 0.5,kFreq,iWT 
+zaw aout1, kOut1
+endop

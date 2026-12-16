@@ -61,6 +61,12 @@
       "status": "stable"
     },
     {
+      "name": "LEV2",
+      "displayName": "LEV2",
+      "category": "control",
+      "status": "stable"
+    },
+    {
       "name": "LFO2",
       "displayName": "LFO2",
       "category": "lfo",
@@ -115,6 +121,12 @@
       "status": "stable"
     },
     {
+      "name": "OSCIL3",
+      "displayName": "OSCIL3",
+      "category": "osc",
+      "status": "stable"
+    },
+    {
       "name": "Outs2",
       "displayName": "Outs2",
       "category": "io",
@@ -163,6 +175,12 @@
       "status": "passable"
     },
     {
+      "name": "SQUINE2",
+      "displayName": "SQUINE2",
+      "category": "osc",
+      "status": "passable"
+    },
+    {
       "name": "stateVar",
       "displayName": "stateVar",
       "category": "filter",
@@ -189,6 +207,12 @@
     {
       "name": "VCO",
       "displayName": "VCO",
+      "category": "osc",
+      "status": "passable"
+    },
+    {
+      "name": "VCO2",
+      "displayName": "VCO2",
       "category": "osc",
       "status": "passable"
     },
