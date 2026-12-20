@@ -256,6 +256,19 @@ export class CommandBus {
             },
         });
 
+        // ---------- MIDI note scheduler ----------
+        const noteHandler = (a, sys) => self._cmdNote(a, sys);
+        this.register('note', {
+            description: 'Note: n [NOTE [DELAY [DUR [VEL [REPEAT]]]]]  |  n -NOTE (off)',
+            args: ['note', 'delay', 'dur', 'vel', 'repeat'],
+            handler: noteHandler,
+        });
+        this.register('n', {
+            description: 'Alias → note',
+            args: ['note', 'delay', 'dur', 'vel', 'repeat'],
+            handler: noteHandler,
+        });
+
         // ---------- wavetables ----------
         this.register('ft', {
             description: 'Wavetable: ft N [T S] GEN p... | ft 0 GEN p... (auto num)',
@@ -487,6 +500,63 @@ export class CommandBus {
             description: 'List all commands',
             handler: () => self.list(),
         });
+    }
+
+
+    // ============================================================
+    //  MIDI note scheduler
+    // ============================================================
+    _cmdNote(a, sys) {
+        const sched = sys.noteScheduler;
+        if (!sched) throw new Error('NoteScheduler not initialized');
+
+        // Позиционные аргументы: a[0..4]
+        const raw0 = a?.[0];
+        const raw1 = a?.[1];
+        const raw2 = a?.[2];
+        const raw3 = a?.[3];
+        const raw4 = a?.[4];
+
+        // --- off: n -64 ---
+        if (raw0 !== undefined) {
+            const noteNum = Number(raw0);
+            if (Number.isFinite(noteNum) && noteNum < 0) {
+                const note = -noteNum;
+                const ch = 1;
+                const res = sched.noteOff(note, ch);
+                return { off: true, ...res };
+            }
+        }
+
+        // --- default: n → n 64 0 1 127 ---
+        const note  = (raw0 !== undefined) ? Number(raw0) : 64;
+        const delay = (raw1 !== undefined) ? Number(raw1) : 0;
+        const dur   = (raw2 !== undefined) ? Number(raw2) : 1;
+        const vel   = (raw3 !== undefined) ? Number(raw3) : 127;
+        const rep   = (raw4 !== undefined) ? Number(raw4) : 0;
+
+        if (!Number.isInteger(note) || note < 0 || note > 127) {
+            throw new Error(`note: invalid note ${raw0} (0..127)`);
+        }
+        if (!Number.isFinite(delay) || delay < 0) throw new Error('note: delay must be >= 0');
+        if (!Number.isFinite(vel) || vel < 0 || vel > 127) throw new Error('note: vel must be 0..127');
+
+        // --- hold: dur < 0 ---
+        if (dur < 0) {
+            const res = sched.holdNote({ note, delay, vel, ch: 1 });
+            return { ...res, hold: true };
+        }
+
+        // --- ритм: repeat > 0 ---
+        if (rep > 0) {
+            if (!Number.isFinite(rep) || rep <= 0) throw new Error('note: repeat must be > 0');
+            const res = sched.startRhythm({ note, delay, dur, vel, ch: 1, every: rep });
+            return { ...res, rhythmic: true };
+        }
+
+        // --- разовая ---
+        const res = sched.playNote({ note, delay, dur, vel, ch: 1 });
+        return res;
     }
 
     // ============================================================

@@ -10,6 +10,8 @@ A next step of the [pch2csd](https://github.com/gleb812/pch2csd) project.
 - **Module variants** — `;@ variant k/a`, auto-promote on audio-rate cable.
 - **MIDI input** (Web MIDI API) → Csound.
 - **MIDI Learn** — right-click any knob/slider, move a CC, done.
+- **Wavetables** — 128 slots (`1000..1127`), Csound `ftgen` from terminal (`ft`, `ftcopy`, `ftmv`, `ftrm`).
+- **Note scheduler** — internal MIDI notes from terminal: one-shot, hold, rhythmic (`n 64 0 1 127`).
 - **Tempo transport** — 7-segment BPM display, drag to change, or lock to external **MIDI Clock** (`EXT`).
 - **Oscilloscope** (multi-channel), **LED / MiniVU** indicators.
 - **Themeable UI** — LCD theme with live editor (`D`).
@@ -73,6 +75,13 @@ set 14:2 64              set knob 2 of module 14 to 64
 %14:2 cc=74 ch=1         map CC 74 → knob
 live 14                  stream control changes to the log
 /lfo                     find modules
+n 64 0 1 127             internal note (note, delay, dur, vel)
+n 64 0 -1 127            hold (no note off)
+n -64                    note off
+n 60 0 0.2 127 0.5       rhythmic (every 0.5 s)
+ft 3 0 0 10 1            wavetable 1003: sine
+ftcopy 3 7               copy 1003 → 1007
+ftls                     list wavetables
 
 ## Project Structure
 
@@ -115,10 +124,10 @@ Don't run both — port 3000 is shared.
 
 ## Console commands
 
-To see compiled Csound code type in browser console:
-```
-const orc = modularSystem.csoundGen.generateOrc();
-console.log(orc);
+See compiled Csound code (browser console):
+```js
+console.log(await modularSystem.csoundGen.generateOrc());
+console.log(await modularSystem.csoundGen.generateFullCsd());
 ```
 
 ## Documentation

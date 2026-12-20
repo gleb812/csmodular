@@ -29,6 +29,7 @@ import { StickerPropertiesPanel } from './src/ui/StickerPropertiesPanel.js';
 import { releaseSvg } from './src/stickers/svgCache.js';
 import { BottomBar } from './src/ui/BottomBar.js';
 import { MidiManager } from './src/midi/MidiManager.js';
+import { NoteScheduler } from './src/midi/NoteScheduler.js';
 import { CommandBus } from './src/commands/CommandBus.js';
 import { CommandDock } from './src/ui/CommandDock.js';
 import { VoiceAllocator } from './src/midi/VoiceAllocator.js';
@@ -215,6 +216,7 @@ class ModularSystem {
     this.csoundGen.system = this; 
 
     this.midiManager = new MidiManager();
+    this.noteScheduler = new NoteScheduler(this);
     this.bottomBar?.attachMidi?.();  
     this._bpm = 120;
     this._bpmSource = 'internal';   

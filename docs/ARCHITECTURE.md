@@ -134,12 +134,13 @@ CsoundGenerator.addModule() / addCable()
       ▼
 CsoundGenerator.generateOrc()
   1. _prepareConverters()          — K2A / A2K before receiving module
-  2. _collectMappingFtgens()       — ftgen for ;@ map tables
-  3. UDO section (includes, sorted)
-  4. instr 1 (voice)               — module calls + converters + LED/MiniVU
-  5. instr 2 (fx)                  — same
-  6. instr 3 (MIDI filter), 4 (offline render)
-  7. instr 5 (BPM poller)          — reads chnget "bpm" → gkBPM
+  2. _collectMappingFtgens()       — ftgen for ;@ map tables (numbers from 2000)
+  3. _collectWtFtgens()            — user wavetables, giWt<N> ftgen N ...
+  4. _generateWtDefaults()         — defaults for unused 1000..1127 (1000 = sine, rest = GEN2 0 0)
+  5. UDO section (includes, sorted)
+  6. instr 100..100+N-1 (voice)    — per-voice copies, scope only for voice 0
+  7. instr 2 (fx)
+  8. instr 5 (BPM poller), 6 (voice launcher), 4 (offline render)
       │
       ▼
 CsoundEngine.compileOrc() + start()
@@ -182,7 +183,9 @@ CsoundEngine.compileOrc() + start()
 
 `src/midi/MidiManager.js` — Web MIDI API receiver. Enable from a user click (`MIDI` in BottomBar) — required by the browser gesture policy. States: `idle | requesting | ready | denied | unsupported`.
 
-**Notes → Csound:** `0x90` / `0x80` → `CsoundEngine.midiMessage()` → `instr 3` (`gkGate`, `gkNote`).
+**Notes → Csound:** `0x90` / `0x80` → `VoiceAllocator.handleMidiMessage()` → `setChannel('pch_X' / 'gate_X' / 'vel_X')` → per-voice receiver in `instr 100+v`. No `instr 3`, no `gkGate`/`gkNote`.
+
+**Internal notes (terminal):** `NoteScheduler` (`src/midi/NoteScheduler.js`) drives the **same** `VoiceAllocator` path — for one-shot, hold, and rhythmic notes without a MIDI device. Command: `n NOTE [DELAY [DUR [VEL [REPEAT]]]]` (`dur < 0` = hold, negative note = note off). Routed only to `VoiceAllocator` (`CsoundEngine.midiMessage` is legacy — do not call).
 
 **MIDI Clock → BPM:** `0xF8` (24 ppqn). `MidiManager._handleMidiClockTick()` averages the last 48 intervals → `getMidiClockBpm()`. When `ModularSystem._bpmSource === 'external'`, the value is pushed via `_applyExternalBpm()` → `setChannel('bpm', v)`. Timeout (500 ms) marks the clock as stopped.
 
@@ -274,6 +277,10 @@ theme.isLcd, theme.getTextColor(), theme.getAccentColor(), theme.applyGlow(ctx),
   "cables": [...],
   "stickers": [...],
   "design": { "lcd": {...}, "cables": {...}, "background": {...}, "grid": {...} },
+  "wavetables": {
+  "ftsize": 4096,
+  "tables": [{ "num": 1000, "gen": 10, "params": [1], "size": 0 }]
+   },
   "textpad": ""
 }
 ```
@@ -284,6 +291,14 @@ checks library exists, loads; else falls back to `user`, then all libraries
 (with console warning).
 
 `midiMappings[]` is runtime-only data (not Csound). Restored in `PatchLoader.configureModule` by matching `componentId` against `components[]`. Omitted if empty.
+
+## Wavetables
+
+Up to 128 user tables, numbers `1000..1127`, stored **in the patch**. Each is a raw `ftgen` body — number, gen, params, size. `system.wavetables: Map<num, {gen, params, size}>`, `system.wavetableSize` (default 4096).
+
+**ORC:** `giWt<N> ftgen N, 0, size, gen, params...`. Unused slots get defaults (`1000` = sine, `1001..1127` = empty `GEN2 0 0`) so `oscil3`/`ftlen` never see a missing table. `mapping` tables start at `2000` (no collision).
+
+**Terminal:** `ft N T S GEN p...` (`T` must be 0; `N=0` = auto), `ftsize N`, `ftrm`/`ftdel N`, `ftcopy A B`, `ftmv A B`, `ftls`, `ftld`, `ftsa` (JSON).
 
 ## Known issues
 
@@ -313,6 +328,7 @@ See [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) (user-facing) and
     `_fxDirty` — `setValue()` does not redraw by itself.
 13. **Code comments — always English** (inline `//`, JSDoc, Csound `;`), regardless
     of user language.
+14. **`NoteScheduler` never touches `CsoundEngine` directly** — only `VoiceAllocator.handleMidiMessage()`. `CsoundEngine.midiMessage()` is legacy/no-op.
 
 Full rules: [`AI Context.md`](AI_Context.md) → *Development rules*.
 

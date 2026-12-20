@@ -14,15 +14,12 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 
 ## 📦 Alpha release prep
 
-- [ ] **All modules have `status`** — audit `public/libraries/*/modules/*.js`
-- [ ] **2–3 demo patches** — save as `.json`, include in repo (`public/patches/`)
 - [ ] **Screenshots / preview** — README + GitHub repo
 - [ ] **App icon** — replace default Tauri icon
 
 ## 🎛 Csound / Engine
 
 ### Stability
-- [ ] `recompile` with 20+ modules — stress test
 - [ ] ORC compilation errors → show in UI (not just console)
 - [ ] Csound messages → dedicated panel (not just console)
 
@@ -44,8 +41,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 ## 🎹 MIDI
 
 ### Features
-- [ ] Velocity support (`gkVelocity` — currently ignored)
-- [ ] Polyphonic voice allocation — `gkGate` / `gkNote` global; need per-voice state
 - [ ] MIDI channel filter — separate instruments per channel
 - [ ] MIDI Learn — **multiple CCs per component** (currently one mapping)
 - [ ] MIDI Learn — **CC range / curve** (min/max, linear/log per mapping)
@@ -66,10 +61,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] Custom LCD palette — save custom colors
 - [ ] Theme presets — save multiple theme sets
 - [ ] Preview canvas in the panel — mini-module to preview changes
-- [ ] Dark grey / black LCD presets (`#4a4a4a`, `#1a1a1a`)
-- [ ] Parallax toggle in the panel
-- [ ] Line weight per type (panel border, cable, jack)
-- [ ] **`logicAudio` LCD style** — currently same as `logic`
 
 ## 🌍 Infinite world / Layers
 
@@ -130,10 +121,8 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] Copy / paste modules (Ctrl+C/V)
 - [ ] Rubber-band selection
 - [ ] Save camera in patch (offsetX/Y, scale) — reopen where you closed
-- [ ] Search / filter modules when adding
 - [ ] Jack context menu with active channels
 - [ ] Hotkey summary in UI (or About)
-- [ ] Library selector in ContextMenu (multiple libraries)
 - [ ] **`libraryStore` import/export UI** (ZIP)
 - [ ] **Repair patch dialog** — if `user/X` missing but `my-fm/X` exists, offer replacement
 - [ ] **BPM automation** — record tempo changes in the patch, replay them
@@ -147,7 +136,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] Remove `Change Color` from context menu (color in Properties)
 - [ ] **`PropertiesPanel._render()`** — replace `style.cssText +=` with `cssText = ''` + base + active/inactive
 - [ ] **`TerminalPanel._cmdSet(mappingTable)`** calls `updateCode()`, `PropertiesPanel` mapping-select doesn't — unify
-- [ ] **Save as → `<library>`** (default `user`)
 - [ ] **Library meta editor** — edit `author` / `version` / `description` / `geometry` after `+ New`
 - [ ] **`load` ambiguity error** — show candidate list when name in multiple libraries
 - [ ] **Terminal autocomplete** on Tab
@@ -158,7 +146,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] **Terminal `find <pattern>` / `props <id>` / `id free`**
 - [ ] **`add N type row` / `add N type col`** — batch add with spacing
 - [ ] **`clone <id>`** — duplicate component
-- [ ] Csound comments should be gray
 - [ ] Labels (Label:) should be with different color 
 
 ### Later
@@ -178,7 +165,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] Code Viewer — undo/redo browser-default (single textarea), not per-code
 - [ ] `DockLayout` — no collapse, no tabs, no drag-reorder
 - [ ] Terminal `_cmdSave` duplicates logic from `PropertiesPanel` — should be one service
-- [ ] Old modules lack `mappingTable` on `Knob` / `Slider` — re-assign and re-save
 - [ ] **`/tables/` HTML listing** — `_listTableNames` returns `[]` in build/prod. Workaround: `public/tables/_index.json`
 - [ ] **`mapping-multi-select` reorder** — no drag/↑↓ UI; uncheck all and select in order
 - [ ] **`PartSelector.onChange`** missing in constructor — `ModuleFactory` wraps it
@@ -251,7 +237,7 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - **Protected code structure** — header/body/footer; `updateCode()` preserves body; `syncFromModule()` resets it; `_structureCache` rebuilt on each input
 - **`mappingTable`** on `Knob`/`Slider` — serialized/deserialized
 - **`load` must not call `syncFromModule()`**
-- **MIDI chain** — `MidiManager.onMessage` → `CsoundEngine.midiMessage()` → `instr 3` → `gkGate`/`gkNote`
+- **MIDI chain** — VoiceAllocator + pch_X/gate_X/vel_X.
 - **MIDI enabled only by user click** (`MI`)
 - **BPM channel** — literal `"bpm"`; `instr 5` polls `chnget "bpm"`; must be in `generateSco()` (never hardcode `sco` in `CsoundEngine`)
 - **MIDI Learn** — `BaseComponent.midiMapping` (`{cc, channel}` | `null`); `Knob`/`Slider` override `applyMidiValue()`
