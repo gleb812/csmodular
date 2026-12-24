@@ -461,7 +461,7 @@ export class EditorApp {
         
         const worldX = (x - this.offsetX) / this.zoom;
         const worldY = (y - this.offsetY) / this.zoom;
-
+        this._guideDragHint = null;
         // ── Alt+drag: новая направляющая от края модуля ──
         if (e.altKey && this.module) {
             const m = this.module;
@@ -474,7 +474,12 @@ export class EditorApp {
             }
             if (axis) {
                 const pos = axis === 'v' ? (worldX - m.x) : (worldY - m.y);
-                this.draggingGuide = { axis, index: -1, pos: Math.round(pos), isNew: true };
+                this.draggingGuide = {
+                    axis, index: -1,
+                    pos: Math.round(pos),
+                    isNew: true,
+                    grabOffset: 0
+                };
                 this.canvas.style.cursor = axis === 'v' ? 'ew-resize' : 'ns-resize';
                 return;
             }
@@ -486,9 +491,20 @@ export class EditorApp {
             const eps = 4 / this.zoom;
             // сначала вертикальные
             for (let i = 0; i < this.guides.v.length; i++) {
+                // ⭐ пропускаем ту, что сейчас перетаскивается (рисуется отдельно ниже)
+                if (this.draggingGuide && !this.draggingGuide.isNew &&
+                    this.draggingGuide.axis === 'v' && this.draggingGuide.index === i) {
+                    continue;
+                }
                 const gx = m.x + this.guides.v[i];
                 if (Math.abs(worldX - gx) < eps) {
-                    this.draggingGuide = { axis: 'v', index: i, pos: this.guides.v[i], isNew: false };
+                    this.draggingGuide = {
+                        axis: 'v',
+                        index: i,
+                        pos: this.guides.v[i],
+                        isNew: false,
+                        grabOffset: worldX - gx   // ⭐ смещение курсора от линии
+                    };
                     this.canvas.style.cursor = 'ew-resize';
                     return;
                 }
@@ -496,7 +512,13 @@ export class EditorApp {
             for (let i = 0; i < this.guides.h.length; i++) {
                 const gy = m.y + this.guides.h[i];
                 if (Math.abs(worldY - gy) < eps) {
-                    this.draggingGuide = { axis: 'h', index: i, pos: this.guides.h[i], isNew: false };
+                    this.draggingGuide = {
+                        axis: 'h',
+                        index: i,
+                        pos: this.guides.h[i],
+                        isNew: false,
+                        grabOffset: worldY - gy   // ⭐
+                    };
                     this.canvas.style.cursor = 'ns-resize';
                     return;
                 }
@@ -608,7 +630,10 @@ export class EditorApp {
         if (this.draggingGuide) {
             const m = this.module;
             const g = this.draggingGuide;
-            const raw = g.axis === 'v' ? (worldX - m.x) : (worldY - m.y);
+            // ⭐ учитываем смещение захвата, чтобы линия не прыгала к курсору
+            const raw = g.axis === 'v'
+                ? (worldX - m.x - g.grabOffset)
+                : (worldY - m.y - g.grabOffset);
             let pos = Math.round(raw);
             const max = g.axis === 'v' ? m.width : m.height;
             pos = Math.max(0, Math.min(max, pos));
@@ -639,6 +664,13 @@ export class EditorApp {
                 pos = best;
             }
             g.pos = pos;
+
+            // ⭐ Показываем координату рядом с курсором
+            this._guideDragHint = {
+                x: worldX, y: worldY,
+                text: g.axis === 'v' ? `X: ${pos}` : `Y: ${pos}`
+            };
+
             this.canvas.style.cursor = g.axis === 'v' ? 'ew-resize' : 'ns-resize';
             return;
         }
@@ -813,6 +845,40 @@ export class EditorApp {
                 this.canvas.style.cursor = 'grab';
                 cursorChanged = true;
                 break;
+            }
+        }
+
+        // ===== ХОВЕР НАД НАПРАВЛЯЮЩИМИ =====
+        if (this.module && !this.draggingGuide && !this.resizingCorner &&
+            !this.draggingExistingComponent && !this.isDraggingNewComponent) {
+            const m = this.module;
+            const eps = 4 / this.zoom;
+            let hovered = null;
+
+            // вертикальные
+            for (let i = 0; i < this.guides.v.length; i++) {
+                const gx = m.x + this.guides.v[i];
+                if (Math.abs(worldX - gx) < eps) {
+                    hovered = { axis: 'v', index: i };
+                    break;
+                }
+            }
+            // горизонтальные
+            if (!hovered) {
+                for (let i = 0; i < this.guides.h.length; i++) {
+                    const gy = m.y + this.guides.h[i];
+                    if (Math.abs(worldY - gy) < eps) {
+                        hovered = { axis: 'h', index: i };
+                        break;
+                    }
+                }
+            }
+
+            this.hoveredGuide = hovered;
+
+            if (hovered) {
+                this.canvas.style.cursor = hovered.axis === 'v' ? 'ew-resize' : 'ns-resize';
+                return;   // ⭐ не даём сбросить курсор на 'default' ниже
             }
         }
 
@@ -1002,22 +1068,31 @@ export class EditorApp {
     onMouseUp(e) {
         if (this.draggingGuide) {
             const g = this.draggingGuide;
-            const m = this.module;
             const pos = g.pos;
             if (g.isNew) {
                 if (this.addGuide(g.axis, pos)) {
-                    this.uiManager.showNotification(`📏 ${g.axis === 'v' ? 'Vertical' : 'Horizontal'} guide @ ${pos}`);
+                    this.uiManager.showNotification(
+                        `📏 ${g.axis === 'v' ? 'Vertical' : 'Horizontal'} guide @ ${pos}`
+                    );
                 }
             } else {
-                // обновить существующую
+                // ⭐ обновить существующую
                 const list = this.guides[g.axis];
                 if (list && g.index >= 0 && g.index < list.length) {
-                    list[g.index] = pos;
-                    list.sort((a, b) => a - b);
-                    this.saveGuides();
+                    // если позиция не изменилась — ничего не делаем
+                    if (list[g.index] !== pos) {
+                        list[g.index] = pos;
+                        // ⭐ пересортировка + пересчёт index не нужен, т.к. draggingGuide сбрасывается
+                        list.sort((a, b) => a - b);
+                        this.saveGuides();
+                        this.uiManager.showNotification(
+                            `📏 ${g.axis === 'v' ? 'Vertical' : 'Horizontal'} guide moved @ ${pos}`
+                        );
+                    }
                 }
             }
             this.draggingGuide = null;
+            this._guideDragHint = null;
             this.canvas.style.cursor = 'default';
             return;
         }
@@ -1451,8 +1526,36 @@ export class EditorApp {
         }
 
         this.drawZoomInfo();
-
+        this._drawGuideDragHint();
         requestAnimationFrame(() => this.animate());
+    }
+
+    _drawGuideDragHint() {
+        const hint = this._guideDragHint;
+        if (!hint) return;
+        const ctx = this.ctx;
+        // координаты hint — в мировых; переводим в экранные
+        const sx = hint.x * this.zoom + this.offsetX + 12 * this.zoom;
+        const sy = hint.y * this.zoom + this.offsetY - 12 * this.zoom;
+
+        ctx.save();
+        ctx.font = `${11 * this.zoom}px monospace`;
+        const metrics = ctx.measureText(hint.text);
+        const pad = 6 * this.zoom;
+        const w = metrics.width + pad * 2;
+        const h = 18 * this.zoom;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.fillRect(sx, sy - h / 2, w, h);
+        ctx.strokeStyle = 'rgba(0, 220, 255, 0.9)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx, sy - h / 2, w, h);
+
+        ctx.fillStyle = 'rgba(0, 220, 255, 1)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hint.text, sx + pad, sy);
+        ctx.restore();
     }
 
     _drawGuides(ctx) {
@@ -1482,13 +1585,20 @@ export class EditorApp {
                 (this.draggingGuide.isNew
                     ? this.draggingGuide.pos === this.guides.v[i]
                     : this.draggingGuide.index === i);
-
+            // ⭐ наведение
+            const isHovered = this.hoveredGuide &&
+                this.hoveredGuide.axis === 'v' &&
+                this.hoveredGuide.index === i;
             ctx.strokeStyle = (isActive || isDragging)
                 ? 'rgba(0, 170, 255, 0.95)'
-                : 'rgba(0, 170, 255, 0.45)';
+                : isHovered
+                    ? 'rgba(0, 170, 255, 0.85)'   // ⭐ ярче при наведении
+                    : 'rgba(0, 170, 255, 0.45)';
             ctx.lineWidth = (isActive || isDragging)
                 ? 1.5 / this.zoom
-                : 1 / this.zoom;
+                : isHovered
+                    ? 1.5 / this.zoom           // ⭐ толще при наведении
+                    : 1 / this.zoom;
 
             ctx.beginPath();
             ctx.moveTo(gx, worldTop);
@@ -1505,13 +1615,20 @@ export class EditorApp {
                 (this.draggingGuide.isNew
                     ? this.draggingGuide.pos === this.guides.h[i]
                     : this.draggingGuide.index === i);
-
+            // ⭐ наведение
+            const isHovered = this.hoveredGuide &&
+                this.hoveredGuide.axis === 'v' &&
+                this.hoveredGuide.index === i;
             ctx.strokeStyle = (isActive || isDragging)
                 ? 'rgba(0, 170, 255, 0.95)'
-                : 'rgba(0, 170, 255, 0.45)';
+                : isHovered
+                    ? 'rgba(0, 170, 255, 0.85)'   // ⭐ ярче при наведении
+                    : 'rgba(0, 170, 255, 0.45)';
             ctx.lineWidth = (isActive || isDragging)
                 ? 1.5 / this.zoom
-                : 1 / this.zoom;
+                : isHovered
+                    ? 1.5 / this.zoom           // ⭐ толще при наведении
+                    : 1 / this.zoom;
 
             ctx.beginPath();
             ctx.moveTo(worldLeft, gy);
@@ -1519,11 +1636,20 @@ export class EditorApp {
             ctx.stroke();
         }
 
-        // ── Превью новой направляющей (при drag) ──
-        if (this.draggingGuide && this.draggingGuide.isNew) {
+        // ── Превью перетаскиваемой направляющей (новая ИЛИ существующая) ──
+        if (this.draggingGuide) {
             const g = this.draggingGuide;
-            ctx.strokeStyle = 'rgba(0, 170, 255, 1)';
+            const isNew = g.isNew;
+            ctx.strokeStyle = isNew
+                ? 'rgba(0, 170, 255, 1)'
+                : 'rgba(0, 220, 255, 1)';   // ⭐ существующая — чуть ярче/голубее
             ctx.lineWidth = 2 / this.zoom;
+            if (!isNew) {
+                // для существующей — пунктир, чтобы отличать от зафиксированной
+                ctx.setLineDash([6 / this.zoom, 4 / this.zoom]);
+            } else {
+                ctx.setLineDash([]);
+            }
 
             if (g.axis === 'v') {
                 const gx = m.x + g.pos;
@@ -1538,6 +1664,7 @@ export class EditorApp {
                 ctx.lineTo(worldRight, gy);
                 ctx.stroke();
             }
+            ctx.setLineDash([]);
         }
 
         ctx.restore();
