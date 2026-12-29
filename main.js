@@ -1,5 +1,6 @@
 // main.js
 import { ModuleFactory } from './src/ModuleFactory.js';
+import { Patch } from './src/patch/Patch.js';
 import { Grid } from './src/grid/Grid.js';
 import { BASE_STEP_X, BASE_STEP_Y, PANEL_GRID_WIDTH, CABLE_COLORS,
          MIN_SCALE, MAX_SCALE } from './src/constants.js';
@@ -42,6 +43,10 @@ import { UndoManager } from './src/UndoManager.js';
 import { LowerBar } from './src/ui/LowerBar.js';
 import { PatchBrowser } from './src/ui/PatchBrowser.js';
 import { ScopeWindow } from './src/ui/ScopeWindow.js';
+import { installDebugHelpers } from './src/debug/consoleHelpers.js';
+import { PatchSerializer, getComponentJsonId as getComponentJsonIdUtil } from './src/patch/PatchSerializer.js';
+import { DEFAULT_THEME } from './src/theme/defaults.js';
+import { Renderer } from './src/render/Renderer.js';
 
 const DYNAMIC_COMPONENT_TYPES = new Set(['LED', 'MiniVU', 'Graph']);
 
@@ -89,156 +94,155 @@ window.addEventListener('unhandledrejection', (event) => {
 
 class ModularSystem {
   constructor() {
-    this._voiceDirty = true;
-    this._fxDirty = true;
-    this._stickerDirty = true;
-    // Проверяем, не создан ли уже экземпляр
-    if (window.modularSystemInstance) {
-      console.warn('⚠️ ModularSystem already exists! Reusing...');
-      return window.modularSystemInstance;
-    }
-    this.canvas = document.getElementById('modularCanvas');
-    this.ctx = this.canvas.getContext('2d');
-    this.dynamicCanvas = document.getElementById('dynamicCanvas');
-    this.dynamicCtx = this.dynamicCanvas.getContext('2d');
-    this.stickerCanvas = document.getElementById('stickerCanvas');
-    this.stickerCtx = this.stickerCanvas.getContext('2d');
-    this.overlayCanvas = document.getElementById('overlayCanvas');
-    this.overlayCtx = this.overlayCanvas.getContext('2d');
-    this.components = [];
-    this.draggingComponent = null;
-    this.scale = 1.0;
-    this.locked = false;
-    this.offsetX = 0;
-    this.offsetY = 0;
-    this.isPanning = false;
-    this.startPanX = 0;
-    this.startPanY = 0;
-    this.startOffsetX = 0;
-    this.startOffsetY = 0;
-    this.activePanel = null;
-    this.imageUploadBtn = null;
-    this.lastMouseX = null;
-    this.lastMouseY = null;
-    this.debugCables = false;
-    this.currentPatchFilename = null;
-    this.grid = new Grid();
-    this.layerManager = new LayerManager(this.canvas);
-    this.layerManager.system = this;
-    this.patchManager = new PatchManager(this);
-    this.eventManager = new EventManager(this.canvas, this);
-    this.uiManager = new UIManager(this);
-    this.uiManager.container.style.display = 'none';
-    this.contextMenu = new ContextMenu(this);
-    this.jackContextMenu = new JackContextMenu(this);
-    this.moduleContextMenu = new ModuleContextMenu(this);
-    this.componentContextMenu = new ComponentContextMenu(this);
-    this.stickerContextMenu = new StickerContextMenu(this);
-    this.stickerProperties = new StickerPropertiesPanel(this);
-    this.bottomBar = new BottomBar(this);
-    this.minimap = new Minimap(this);
-    this.minimap.hide();
-    this.splash = new Splash(this);  
-    this.lowerBar = new LowerBar(this);
-    this.undoManager = new UndoManager(this);
-    this.patchBrowser = new PatchBrowser(this);
-    this.csoundWindow = new CSoundWindow(this);
-    this.scopeWindow = new ScopeWindow(this);
-    this.designSettings = new DesignSettingsPanel(this);
+      // Проверяем, не создан ли уже экземпляр
+      if (window.modularSystemInstance) {
+          console.warn('⚠️ ModularSystem already exists! Reusing...');
+          return window.modularSystemInstance;
+      }
 
-    this.collisionHighlight = {
-      show: false,
-      gridX: 0,
-      gridY: 0,
-    };
+      this.canvas = document.getElementById('modularCanvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.dynamicCanvas = document.getElementById('dynamicCanvas');
+      this.dynamicCtx = this.dynamicCanvas.getContext('2d');
+      this.stickerCanvas = document.getElementById('stickerCanvas');
+      this.stickerCtx = this.stickerCanvas.getContext('2d');
+      this.overlayCanvas = document.getElementById('overlayCanvas');
+      this.overlayCtx = this.overlayCanvas.getContext('2d');
 
-    this.moduleFactory = new ModuleFactory();
-    this.moduleFactory.parentSystem = this;
+      this.components = [];
+      this.draggingComponent = null;
+      this.scale = 1.0;
+      this.locked = false;
+      this.offsetX = 0;
+      this.offsetY = 0;
+      this.isPanning = false;
+      this.startPanX = 0;
+      this.startPanY = 0;
+      this.startOffsetX = 0;
+      this.startOffsetY = 0;
+      this.activePanel = null;
+      this.imageUploadBtn = null;
+      this.lastMouseX = null;
+      this.lastMouseY = null;
+      this.debugCables = false;
+      this.currentPatchFilename = null;
 
-    this.patchLoader = new PatchLoader(this);
-    this.selectedModule = null; // Выбранный модуль для удаления
-    this.selectedSticker = null;
-    this.stickers = [];
-    window.modularSystemInstance = this;
-    this.setupKeyboardListeners();
-    this.setupCanvas();
-    this.setupResizeHandler();
-    this.animate();
+      this.grid = new Grid();
+      this.layerManager = new LayerManager(this.canvas);
+      this.layerManager.system = this;
+      this.patchManager = new PatchManager(this);
+      this.eventManager = new EventManager(this.canvas, this);
+      this.uiManager = new UIManager(this);
+      this.uiManager.container.style.display = 'none';
+      this.contextMenu = new ContextMenu(this);
+      this.jackContextMenu = new JackContextMenu(this);
+      this.moduleContextMenu = new ModuleContextMenu(this);
+      this.componentContextMenu = new ComponentContextMenu(this);
+      this.stickerContextMenu = new StickerContextMenu(this);
+      this.stickerProperties = new StickerPropertiesPanel(this);
+      this.bottomBar = new BottomBar(this);
+      this.minimap = new Minimap(this);
+      this.minimap.hide();
+      this.splash = new Splash(this);
+      this.lowerBar = new LowerBar(this);
+      this.undoManager = new UndoManager(this);
+      this.patchBrowser = new PatchBrowser(this);
+      this.patchSerializer = new PatchSerializer({
+            getCurrentTheme,
+      });
+      // ⭐ Centralized patch state
+      this.patch = new Patch();
+      // ⭐ Patch change subscribers
+      this.patch.onChange(({ kinds, label }) => {
+          // Renderer: invalidate affected layers
+          if (kinds.has('module')) {
+              this.renderer.invalidate('voice');
+              this.renderer.invalidate('fx');
+          }
+          if (kinds.has('cable')) {
+              this.renderer.invalidate('cables');
+          }
+          if (kinds.has('sticker')) {
+              this.renderer.invalidate('stickers');
+          }
+          
+          // CsoundEngine: recompile if running and sound-affecting change
+          if (this.csoundEngine?.state === 'running') {
+              const needsRecompile = kinds.has('module') || kinds.has('cable') || kinds.has('wavetable');
+              if (needsRecompile && this._recompileDebounced) {
+                  this._recompileDebounced();
+              }
+          }
+          
+          // Minimap: mark dirty on structural changes
+          if (kinds.has('module') || kinds.has('cable')) {
+              this.minimap?._markDirty?.();
+          }
+          
+          // Debug log
+          console.log(`[Patch] ${label}: kinds=[${[...kinds].join(', ')}]`);
+      });
+      this.csoundWindow = new CSoundWindow(this);
+      this.scopeWindow = new ScopeWindow(this);
+      this.designSettings = new DesignSettingsPanel(this);
+      this.collisionHighlight = { show: false, gridX: 0, gridY: 0 };
+      
+      this.moduleFactory = new ModuleFactory();
+      this.moduleFactory.parentSystem = this;
+      this.patchLoader = new PatchLoader(this);
+      this.selectedModule = null;
+      this.selectedSticker = null;
+      this.stickers = [];
+      window.modularSystemInstance = this;
 
-    // ⭐ Parallax фон
-    this.parallaxElement = document.getElementById('parallax-bg');
-    this.parallaxMouseX = 0;
-    this.parallaxMouseY = 0;
-    this.parallaxCurrentX = 0;
-    this.parallaxCurrentY = 0;
-    this.parallaxStrength = 20;   // ← сила смещения в px
-    this.parallaxSmoothing = 0.08; // ← плавность (0..1)
+      // ⭐ Инициализация Renderer
+      this.renderer = new Renderer(this);
+      this.renderer.setupCanvas();
+      this.renderer.animate();
 
-    // === ДОБАВЛЯЕМ ДЛЯ ОТЛАДКИ ===
-    this.frameCount = 0;
-    this.lastFPSTime = performance.now();
-    this.currentFPS = 0;
+      this.setupKeyboardListeners();
+      this.setupResizeHandler();
 
-    //this.maxFPS = 60; // Ограничиваем до 60 FPS
-    //this.frameInterval = 1000 / this.maxFPS;
-    this.lastFrameTime = 0;
+      // ⭐ Parallax фон
+      this.parallaxElement = document.getElementById('parallax-bg');
+      this.parallaxMouseX = 0;
+      this.parallaxMouseY = 0;
+      this.parallaxCurrentX = 0;
+      this.parallaxCurrentY = 0;
+      this.parallaxStrength = 20;
+      this.parallaxSmoothing = 0.08;
 
-    // === ИСПРАВЛЕННЫЙ ПРОФАЙЛЕР ===
-    this.profiler = {
-      enabled: true,
-      marks: {},
-      times: {
-        total: 0,
-        clear: 0,
-        drawVoice: 0,
-        drawFx: 0,
-        drawDivider: 0,
-        drawCables: 0,
-      },
-      frameCount: 0,
-      lastLogTime: performance.now(),
-    };
+      this.mappingTables = new MappingTables();
+      this.mappingTables.load();
 
-    // Добавляем методы прямо в класс
-    this.startMeasure = this.startMeasure.bind(this);
-    this.endMeasure = this.endMeasure.bind(this);
-    this.logPerformance = this.logPerformance.bind(this);
+      this.wavetables = new Map();
+      this.wavetableSize = 4096;
+      this.wavetables.set(1000, { gen: 10, params: [1], size: 0 });
 
-    // ⭐ Mapping tables
-    this.mappingTables = new MappingTables();
-    this.mappingTables.load();
-    // ⭐ Wavetables (1000..1127)
-    this.wavetables = new Map();      // num -> { gen, params, size }
-    this.wavetableSize = 4096;        // default size
-    this.wavetables.set(1000, { gen: 10, params: [1], size: 0 });
-    // Csound Generator (генерирует ORC)
-    this.csoundGen = new CsoundGenerator();
-    this.csoundGen.system = this; 
+      this.csoundGen = new CsoundGenerator();
+      this.csoundGen.system = this; 
+      this.midiManager = new MidiManager();
+      this.noteScheduler = new NoteScheduler(this);
+      this.bottomBar?.attachMidi?.();  
+      this._bpm = 120;
+      this._bpmSource = 'internal';   
 
-    this.midiManager = new MidiManager();
-    this.noteScheduler = new NoteScheduler(this);
-    this.bottomBar?.attachMidi?.();  
-    this._bpm = 120;
-    this._bpmSource = 'internal';   
+      this.csoundEngine = new CsoundEngine(this);
+      this.csoundEngine.onStateChange((state, info) => {
+          this.uiManager.updateCsoundStatus(
+              this._csoundStateLabel(state),
+              this._csoundStateColor(state)
+          );
+          this.uiManager.updateCsoundInfo(info || this._csoundStateInfo(state));
+          this.uiManager.updateCsoundRunButton(state);
+      });
 
-    // Csound Engine (управляет инстансом Csound)
-    this.csoundEngine = new CsoundEngine(this);
-    this.csoundEngine.onStateChange((state, info) => {
-        this.uiManager.updateCsoundStatus(
-            this._csoundStateLabel(state),
-            this._csoundStateColor(state)
-        );
-        this.uiManager.updateCsoundInfo(info || this._csoundStateInfo(state));
-        this.uiManager.updateCsoundRunButton(state);
-    });
-
-    // Debounce для recompile (не чаще раза в 300мс)
-    this._recompileDebounced = debounce(
-        () => this.csoundEngine.recompile(),
-        300
-    );
-    this.setupParallax();
-    this.applyBackgroundFromTheme();   // ⭐ применяем фон из темы
+      this._recompileDebounced = debounce(
+          () => this.csoundEngine.recompile(),
+          300
+      );
+      this.setupParallax();
+      this.applyBackgroundFromTheme();
   }
 
   setBPM(bpm) {
@@ -397,39 +401,7 @@ class ModularSystem {
   }
 
   _renderDynamic() {
-      const ctx = this.dynamicCtx;
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, this.dynamicCanvas.width, this.dynamicCanvas.height);
-
-      ctx.save();
-      ctx.translate(this.offsetX, this.offsetY);
-      ctx.scale(this.scale, this.scale);
-
-      const layers = this.layerManager.layers;
-
-      for (const layerName of ['voice', 'fx']) {
-          const layer = layers[layerName];
-          if (!layer) continue;
-
-          for (const module of layer.modules) {
-              if (module.pixelX == null || module.pixelY == null) continue;
-
-              // ⭐ Кэш: пересобирается при refreshPanel/removeModule/addModule.
-              let comps = module._dynamicComps;
-              if (comps === undefined) {
-                  comps = (module.components || []).filter(
-                      c => DYNAMIC_COMPONENT_TYPES.has(c.constructor.name)
-                  );
-                  module._dynamicComps = comps;   // может быть []
-              }
-              if (comps.length === 0) continue;
-
-              for (const comp of comps) comp.draw(ctx);
-          }
-      }
-
-      ctx.restore();
+      this.renderer._renderDynamic();
   }
 
   _csoundStateLabel(state) {
@@ -531,74 +503,24 @@ class ModularSystem {
   }
 
   _hasAnimatedStickers() {
-      for (const s of this.stickers) {
-          if (s.type === 'text' && s.marquee?.enabled) return true;
-      }
-      return false;
+      return this.renderer._hasAnimatedStickers();
   }
 
   startMeasure(name) {
-    // Защита от undefined
-    if (!this.profiler) {
-      // Если profiler не существует - создаем на лету
-      this.profiler = {
-        enabled: true,
-        marks: {},
-        times: {},
-        frameCount: 0,
-        lastLogTime: performance.now(),
-      };
-    }
-
-    if (!this.profiler.enabled) return;
-    this.profiler.marks[name] = performance.now();
+      return this.renderer.startMeasure(name);
   }
 
   endMeasure(name) {
-    // Защита от undefined
-    if (!this.profiler || !this.profiler.enabled) return 0;
-
-    const start = this.profiler.marks[name];
-    if (!start) return 0;
-
-    const duration = performance.now() - start;
-
-    // Инициализируем times[name] если нужно
-    if (!this.profiler.times[name]) {
-      this.profiler.times[name] = 0;
-    }
-
-    // Сглаживание
-    const alpha = 0.3;
-    this.profiler.times[name] =
-      this.profiler.times[name] * (1 - alpha) + duration * alpha;
-
-    delete this.profiler.marks[name];
-    return duration;
+      return this.renderer.endMeasure(name);
   }
 
   resetProfiler() {
-    if (!this.profiler) return;
-    this.profiler.times = {
-      total: 0,
-      clear: 0,
-      drawVoice: 0,
-      drawFx: 0,
-      drawDivider: 0,
-      drawCables: 0,
-    };
-    this.profiler.frameCount = 0;
-    this.profiler.lastLogTime = performance.now();
+      this.renderer.resetProfiler();
   }
 
   forceRedraw() {
-      this._forceRedraw = true;
-      this._voiceDirty = true;
-      this._fxDirty = true;
-      this._cablesDirty = true;
-      this._stickerDirty = true;   // ⭐ NEW
+      this.renderer.forceRedraw();
   }
-
 
   /**
    * Пересчитать активные варианты для всех модулей патча
@@ -724,55 +646,11 @@ class ModularSystem {
 
 
   toggleProfiler(enabled) {
-    if (!this.profiler) return;
-    this.profiler.enabled =
-      enabled !== undefined ? enabled : !this.profiler.enabled;
-    console.log(
-      `📊 Profiler ${this.profiler.enabled ? 'enabled' : 'disabled'}`,
-    );
-    return this.profiler.enabled;
+      return this.renderer.toggleProfiler(enabled);
   }
 
   updateCanvasDisplay() {
-    if (!this.canvas) return;
-
-    // Базовые размеры (если не установлены)
-    if (!this.baseCanvasWidth || !this.baseCanvasHeight) {
-      this.baseCanvasWidth = this.canvas.width;
-      this.baseCanvasHeight = this.canvas.height;
-    }
-
-    const container = this.canvas.parentElement || document.body;
-    const containerWidth = container.clientWidth;
-    const containerHeight = container.clientHeight;
-
-    // Сохраняем aspect ratio базовых размеров
-    const baseAspect = this.baseCanvasWidth / this.baseCanvasHeight;
-    const containerAspect = containerWidth / containerHeight;
-
-    let displayWidth, displayHeight;
-
-    if (containerAspect > baseAspect) {
-      // Контейнер шире - ограничиваем по высоте
-      displayHeight = containerHeight;
-      displayWidth = displayHeight * baseAspect;
-    } else {
-      // Контейнер выше - ограничиваем по ширине
-      displayWidth = containerWidth;
-      displayHeight = displayWidth / baseAspect;
-    }
-
-    // Устанавливаем CSS размеры с центрированием
-    this.canvas.style.width = `${displayWidth}px`;
-    this.canvas.style.height = `${displayHeight}px`;
-    this.canvas.style.margin = 'auto';
-    this.canvas.style.display = 'block';
-    this.canvas.style.position = 'absolute';
-    this.canvas.style.left = '50%';
-    this.canvas.style.top = '50%';
-    this.canvas.style.transform = 'translate(-50%, -50%)';
-
-    console.log(`Canvas display: ${displayWidth}x${displayHeight}px`);
+      this.renderer.updateCanvasDisplay();
   }
 
   get layers() {
@@ -967,46 +845,7 @@ class ModularSystem {
   }
 
   resizeCanvasToWindow() {
-      const dpr = 1;//window.devicePixelRatio || 1;
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-
-      // Основной канвас
-      this.canvas.width = w * dpr;
-      this.canvas.height = h * dpr;
-      this.canvas.style.width = `${w}px`;
-      this.canvas.style.height = `${h}px`;
-      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // Динамический канвас (LED)
-      if (this.dynamicCanvas) {
-          this.dynamicCanvas.width = w * dpr;
-          this.dynamicCanvas.height = h * dpr;
-          this.dynamicCanvas.style.width = `${w}px`;
-          this.dynamicCanvas.style.height = `${h}px`;
-          this.dynamicCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      // Sticker-canvas (все стикеры)
-      if (this.stickerCanvas) {
-          this.stickerCanvas.width = w * dpr;
-          this.stickerCanvas.height = h * dpr;
-          this.stickerCanvas.style.width = `${w}px`;
-          this.stickerCanvas.style.height = `${h}px`;
-          this.stickerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      // Overlay-канвас (кабели, выделение)
-      if (this.overlayCanvas) {
-          this.overlayCanvas.width = w * dpr;
-          this.overlayCanvas.height = h * dpr;
-          this.overlayCanvas.style.width = `${w}px`;
-          this.overlayCanvas.style.height = `${h}px`;
-          this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      // ⭐ Minimap: пересчитать при ресайзе (viewport-рамка изменилась)
-      this.minimap?._markDirty();
+      this.renderer.resizeCanvasToWindow();
   }
 
   openContextMenuAtMousePosition() {
@@ -1118,193 +957,48 @@ class ModularSystem {
 
 
   exportPatchToJson() {
-      const modulesData = this.collectModulesForExport();
-      const cablesData = this.collectCablesForExport();
-
-      return {
+      return this.patchSerializer.exportPatchToJson({
           filename: this.currentPatchFilename || 'export.json',
-          modules: modulesData,
-          cables: cablesData,
-          stickers: this.stickers.map(s => s.toJSON()),
-          design: this.collectDesignForExport(),
-          wavetables: {
-              ftsize: this.wavetableSize,
-              tables: [...this.wavetables.entries()]
-                  .sort((a, b) => a[0] - b[0])
-                  .map(([num, t]) => ({ num, gen: t.gen, params: t.params, size: t.size })),
-          },
-          textpad: '',
-      };
+          components: this.components,
+          cables: this.patchManager.cables,
+          stickers: this.stickers,
+          wavetables: this.wavetables,
+          wavetableSize: this.wavetableSize,
+          moduleRegistry: this.moduleFactory.moduleRegistry,
+          generateJsonId: (m) => this.generateJsonId(m),
+          getComponentJsonId: (c) => this.getComponentJsonId(c),
+      });
   }
 
-  // ⭐ NEW — полная тема (кроме preset) для сохранения в патч
   collectDesignForExport() {
-      const s = getCurrentTheme().settings;
-      return {
-          lcd: {
-              color:           s.lcd?.color           ?? DEFAULT_THEME.lcd.color,
-              glow:            s.lcd?.glow            ?? DEFAULT_THEME.lcd.glow,
-              panelOpacity:    s.lcd?.panelOpacity    ?? DEFAULT_THEME.lcd.panelOpacity,
-              lineWeight:      s.lcd?.lineWeight      ?? DEFAULT_THEME.lcd.lineWeight,
-          },
-          cables: {
-              audioWidth:      s.cables?.audioWidth   ?? DEFAULT_THEME.cables.audioWidth,
-              controlWidth:    s.cables?.controlWidth ?? DEFAULT_THEME.cables.controlWidth,
-              glow:            s.cables?.glow         ?? DEFAULT_THEME.cables.glow,
-          },
-          background: {
-              image:           s.background?.image           ?? null,
-              parallax:        s.background?.parallax        ?? true,
-              parallaxStrength:s.background?.parallaxStrength ?? 20,
-          },
-          grid: {
-              multX:           s.grid?.multX ?? 1,
-              multY:           s.grid?.multY ?? 1,
-              snap:            s.grid?.snap  ?? true,
-              size:            s.grid?.size  ?? 4,
-          },
-      };
+      return this.patchSerializer.collectDesignForExport();
   }
 
   collectModulesForExport() {
-    console.log('Собираем данные модулей...');
-
-    // Фильтруем только панели (модули)
-    const panels = this.components.filter(
-      (c) => c instanceof Panel,
-    );
-
-    return panels.map((module) => {
-        const parameters = this.collectModuleParameters(module);
-
-        // ⭐ Библиотека модуля — из definition (проставляется ModuleFactory.loadModule)
-        const def = this.moduleFactory.moduleRegistry[module.jsonName || module.type];
-        const library = module.library || def?.library || null;
-
-        return {
-            name: module.jsonName || module.type || 'Unknown',
-            library,
-            id: module.jsonId || this.generateJsonId(module),
-            type: module.typeID || 0,
-            parameters: JSON.stringify(parameters),
-            modes: [],
-            area: (module.layer || 'voice').toUpperCase(),
-            hpos: module.gridX || 0,
-            vpos: module.gridY || 0,
-            customColor: module.customColor || null,
-            midiMappings: this._collectMidiMappings(module),
-        };
-    });
+      return this.patchSerializer.collectModulesForExport({
+          components: this.components,
+          moduleRegistry: this.moduleFactory.moduleRegistry,
+          generateJsonId: (m) => this.generateJsonId(m),
+      });
   }
 
-  /**
-   * Собрать MIDI-маппинги компонентов модуля.
-   * @returns {Array<{componentId: string, cc: number, channel: number}>}
-   */
   _collectMidiMappings(module) {
-      const out = [];
-      if (!module.components) return out;
-      for (const comp of module.components) {
-          if (!comp.midiMapping) continue;
-          out.push({
-              componentId: String(comp.id),
-              cc: comp.midiMapping.cc,
-              channel: comp.midiMapping.channel,
-          });
-      }
-      return out;
+      return this.patchSerializer._collectMidiMappings(module);
   }
 
   collectModuleParameters(module) {
-    const params = [];
-
-    // ⭐ Только параметрические компоненты (Knob / Slider / Button* / PartSelector / TextEdit).
-    //    TextLabel, Input, Output, LED, MiniVU, TextField — не параметры.
-    const INTERACTIVE_TYPES = new Set([
-      'Knob', 'Slider',
-      'ButtonFlat', 'ButtonRadio', 'ButtonIncDec', 'ButtonText',
-      'PartSelector', 'TextEdit',
-    ]);
-
-    module.components.forEach((component) => {
-      const type = component.constructor?.name;
-      if (!INTERACTIVE_TYPES.has(type)) return;
-      if (component.parameterId === undefined) return;
-
-      const index = component.parameterId;
-      let value = 0;
-      if (component.getValue) value = component.getValue();
-      else if (component.value !== undefined) value = component.value;
-      else if (component.currentValue !== undefined) value = component.currentValue;
-      else if (component.selectedIndex !== undefined) value = component.selectedIndex;
-
-      params[index] = value;
-    });
-
-    // Заполняем пропуски нулями
-    for (let i = 0; i < params.length; i++) {
-      if (params[i] === undefined) params[i] = 0;
-    }
-
-    return params;
+      return this.patchSerializer.collectModuleParameters(module);
   }
 
   collectCablesForExport() {
-    //console.log('Собираем данные кабелей...');
-
-    return this.patchManager.cables
-      .map((cable) => {
-        const fromModule = cable.fromJack?.parentModule;
-        const toModule = cable.toJack?.parentModule;
-
-        if (!fromModule || !toModule) {
-          //console.warn('Кабель без модулей, пропускаем');
-          return null;
-        }
-
-        // Получаем ConnectorIndex джеков (НЕ component.id!)
-        const fromConnectorIndex = this.getComponentJsonId(cable.fromJack);
-        const toConnectorIndex = this.getComponentJsonId(cable.toJack);
-
-        // Определяем pin по типу джека
-        const fromPin =
-          cable.fromJack.constructor?.name === 'Output' ? 'out' : 'in';
-        const toPin = cable.toJack.constructor?.name === 'Input' ? 'in' : 'out';
-
-        //console.log(`Кабель: ${fromModule.jsonName}[${fromConnectorIndex}] → ${toModule.jsonName}[${toConnectorIndex}]`);
-        //console.log(`  From: ${cable.fromJack.constructor.name} id=${cable.fromJack.id}, ConnectorIndex=${fromConnectorIndex}`);
-        //console.log(`  To: ${cable.toJack.constructor.name} id=${cable.toJack.id}, ConnectorIndex=${toConnectorIndex}`);
-
-        return {
-          from: {
-            module: fromModule.jsonName || fromModule.type,
-            id: fromModule.jsonId,
-            jack: fromConnectorIndex, // ← ConnectorIndex!
-            pin: fromPin,
-          },
-          to: {
-            module: toModule.jsonName || toModule.type,
-            id: toModule.jsonId,
-            jack: toConnectorIndex, // ← ConnectorIndex!
-            pin: toPin,
-          },
-          color: cable.typeColor, // Функциональный цвет
-          customColor: cable.visualColor,
-          type: 'out-in',
-          area: (fromModule.layer || 'voice').toUpperCase(),
-        };
-      })
-      .filter((cable) => cable !== null);
+      return this.patchSerializer.collectCablesForExport({
+          cables: this.patchManager.cables,
+          getComponentJsonId: (c) => this.getComponentJsonId(c),
+      });
   }
 
   getComponentJsonId(component) {
-      if (!component ||
-          component.ConnectorIndex === undefined ||
-          component.ConnectorIndex === null) {
-          console.warn(`Компонент не имеет ConnectorIndex:`, component);
-          return 0;
-      }
-      return parseInt(component.ConnectorIndex) || 0;
+      return getComponentJsonIdUtil(component);
   }
 
   getColorName(colorHex) {
@@ -1386,45 +1080,80 @@ class ModularSystem {
   }
 
   async loadJsonPatch() {
-    try {
-      if (!this.patchLoader) {
-        console.error('❌ patchLoader is not available!');
-        this.showNotification('❌ System error: PatchLoader not initialized');
-        return false;
+      try {
+          if (!this.patchLoader) {
+              console.error('❌ patchLoader is not available!');
+              this.showNotification('❌ System error: PatchLoader not initialized');
+              return false;
+          }
+
+          // ⭐ Снимок текущего патча ДО загрузки (для Undo)
+          const preLoadSnapshot = this.exportPatchToJson();
+
+          // ⭐ Атомарная транзакция загрузки
+          await this.patch.transaction('Load patch', async () => {
+              const result = await this.patchLoader.loadPatchFromFile({ silent: true });
+              if (result.success) {
+                  this.currentPatchFilename = result.filename;
+                  const moduleCount = this.components.filter(c => c instanceof Panel).length;
+                  const cableCount = this.patchManager.cables.length;
+                  if (this.uiManager && this.uiManager.updatePatchInfo) {
+                      this.uiManager.updatePatchInfo(result.filename, moduleCount, cableCount);
+                  }
+                  this.showNotification(`✅ Patch loaded: ${result.filename}`);
+                  
+                  // ⭐ Один шаг Undo, возвращающий к предыдущему патчу
+                  this.undoManager?.push('Load patch', preLoadSnapshot);
+                  return true;
+              } else {
+                  console.error('❌ loadPatchFromFile failed:', result.error);
+                  this.showNotification(`❌ Error: ${result.error}`);
+                  return false;
+              }
+          });
+      } catch (error) {
+          console.error('💥 Error in loadJsonPatch:', error);
+          this.showNotification(`❌ System error: ${error.message}`);
+          return false;
+      }
+  }
+
+  /**
+   * Load patch from a JSON snapshot (for undo/redo).
+   * Does NOT push to undoManager (caller handles that).
+   * @param {object} snapshot - patch JSON from exportPatchToJson()
+   */
+  async loadPatchFromSnapshot(snapshot) {
+      if (!snapshot) {
+          console.warn('[loadPatchFromSnapshot] empty snapshot');
+          return;
       }
 
-      const result = await this.patchLoader.loadPatchFromFile();
-      if (result.success) {
-        // Сохраняем имя загруженного файла
-        this.currentPatchFilename = result.filename;
+      // 1. Очистить текущее состояние (без undo push)
+      this.resetEverything();
 
-        // Обновляем UI через UIManager
-        const moduleCount = this.components.filter(
-          (c) => c instanceof Panel,
-        ).length;
-        const cableCount = this.patchManager.cables.length;
-
-        if (this.uiManager && this.uiManager.updatePatchInfo) {
-          this.uiManager.updatePatchInfo(
-            result.filename,
-            moduleCount,
-            cableCount,
-          );
-        }
-
-        this.showNotification(`✅ Patch loaded: ${result.filename}`);
-        return true;
-      } else {
-        console.error('❌ loadPatchFromFile failed:', result.error);
-        this.showNotification(`❌ Error: ${result.error}`);
-        return false;
+      // 2. Загрузить патч из снимка (silent, чтобы не дёргать уведомления/undo)
+      try {
+          const result = await this.patchLoader.loadPatch(snapshot, { silent: true });
+          
+          // ⭐ Устойчивая проверка результата: PatchLoader может возвращать
+          //    { success: true }, { ok: true }, просто true, или undefined
+          const isSuccess = result === true || 
+                           result?.success === true || 
+                           result?.ok === true ||
+                           (result !== false && result?.success !== false && result?.ok !== false);
+          
+          if (isSuccess) {
+              const filename = result?.filename || snapshot.filename || 'snapshot';
+              this.currentPatchFilename = filename;
+              console.log(`[loadPatchFromSnapshot] ✅ Loaded: ${filename}`);
+          } else {
+              // Реальная ошибка — логируем, но не падаем
+              console.warn(`[loadPatchFromSnapshot] ⚠️ loadPatch returned:`, result);
+          }
+      } catch (error) {
+          console.error('[loadPatchFromSnapshot] 💥 Exception:', error);
       }
-    } catch (error) {
-      console.error('💥 Error in loadJsonPatch:', error);
-      console.error('   Stack:', error.stack);
-      this.showNotification(`❌ System error: ${error.message}`);
-      return false;
-    }
   }
 
   resetEverything() {
@@ -1604,93 +1333,54 @@ class ModularSystem {
       this.wavetableSize = v;
   }
 
-
   async removeModule(module, opts = {}) {
       if (!module) return;
 
-      if (this.csoundEngine && module.components) {
-          const leds = module.components.filter(c => c.constructor.name === 'LED');
-          leds.forEach(led => {
-              if (led.sourceChannel) {
-                  this.csoundEngine.unregisterLedChannel(led.sourceChannel);
-                  //console.log(`💡 Unregistered LED channel: ${led.sourceChannel}`);
-              }
+      // ⭐ Снимок ДО изменения
+      const snapshot = this.exportPatchToJson();
+
+      await this.patch.transaction('Remove module', async () => {
+          if (this.csoundEngine && module.components) {
+              const leds = module.components.filter(c => c.constructor.name === 'LED');
+              leds.forEach(led => {
+                  if (led.sourceChannel) this.csoundEngine.unregisterLedChannel(led.sourceChannel);
+              });
+              const mvus = module.components.filter(c => c.constructor.name === 'MiniVU');
+              mvus.forEach(mvu => {
+                  if (mvu.sourceChannel) this.csoundEngine.unregisterLedChannel(mvu.sourceChannel);
+              });
+          }
+
+          this.csoundGen.removeModule(module.jsonId, module.jsonName || module.type, module.typeID, module.layer);
+          this.patch.removeModule(module.jsonId);
+
+          const cablesToRemove = this.patchManager.findCablesByModule(module.moduleId);
+          cablesToRemove.forEach((cable) => {
+              this.patchManager.removeCable(cable, { force: true, silent: true });
           });
 
-          const mvus = module.components.filter(c => c.constructor.name === 'MiniVU');
-          mvus.forEach(mvu => {
-              if (mvu.sourceChannel) {
-                  this.csoundEngine.unregisterLedChannel(mvu.sourceChannel);
-                  //console.log(`📊 Unregistered MiniVU channel: ${mvu.sourceChannel}`);
+          if (this.layerManager) this.layerManager.removeModuleFromLayer(module);
+
+          const compIndex = this.components.indexOf(module);
+          if (compIndex > -1) this.components.splice(compIndex, 1);
+
+          if (this.patchLoader && this.patchLoader.moduleMap) {
+              delete this.patchLoader.moduleMap.byId[module.jsonId];
+              const layerArr = this.patchLoader.moduleMap.byLayer[module.layer];
+              if (layerArr) {
+                  const idx = layerArr.indexOf(module);
+                  if (idx > -1) layerArr.splice(idx, 1);
               }
-          });
-      }
-
-      // Удаляем из csound генератора
-      this.csoundGen.removeModule(
-          module.jsonId,
-          module.jsonName || module.type,
-          module.typeID,
-          module.layer,
-      );
-
-      // 1. Удаляем все кабели, подключенные к модулю
-      const cablesToRemove = this.patchManager.findCablesByModule(
-          module.moduleId,
-      );
-
-      cablesToRemove.forEach((cable) => {
-          this.patchManager.removeCable(cable, { force: true });
+          }
       });
 
-      // 2. Удаляем из слоя через LayerManager
-      if (this.layerManager) {
-          this.layerManager.removeModuleFromLayer(module);
-      } else {
-          // Fallback для старого кода
-          if (module.layer && this.layers[module.layer]) {
-              const layer = this.layers[module.layer];
-              const index = layer.modules.indexOf(module);
-              if (index > -1) {
-                  layer.modules.splice(index, 1);
-              }
-          }
-      }
-
-      // 3. Удаляем из общего массива components
-      const compIndex = this.components.indexOf(module);
-      if (compIndex > -1) {
-          this.components.splice(compIndex, 1);
-      } else {
-          console.log(`   Module not found in components array`);
-      }
-
-      // Устанавливаем dirty-флаги для перерисовки
-      if (module.layer === 'voice') this._voiceDirty = true;
-      else if (module.layer === 'fx') this._fxDirty = true;
-      this._cablesDirty = true;
-
-      if (this.forceRedraw) {
-          this.forceRedraw();
-      }
-
-      // 4. Обновляем информацию о патче
+      if (this.selectedModule === module) this.deselectModule();
+      this.minimap?._markDirty();
       this.updatePatchInfo();
 
-      // 5. Обновляем Csound если он запущен
-      if (this.csoundEngine.state === 'running') {
-          this._recompileDebounced();
-      }
-
-      // 6. Если это был выбранный модуль - снимаем выделение
-      if (this.selectedModule === module) {
-          this.deselectModule();
-      }
-      this.minimap?._markDirty(); 
       if (!opts.silent) {
-          if (!opts.silent) {
-              this.undoManager?.push('Delete module');
-          }
+          // ⭐ Передаём снимок ДО изменения
+          this.undoManager?.push('Delete module', snapshot);
       }
   }
 
@@ -1829,187 +1519,20 @@ class ModularSystem {
   }
 
   animate() {
-      this.updateParallax();
-      const now = performance.now();
-
-      if (!this.lastFrameTime) this.lastFrameTime = now;
-      if (now - this.lastFrameTime < 22) {
-          requestAnimationFrame(() => this.animate());
-          return;
-      }
-      this.lastFrameTime = now;
-
-      if (!this.profiler) {
-          this.profiler = {
-              enabled: true,
-              marks: {},
-              times: {},
-              frameCount: 0,
-              lastLogTime: now,
-          };
-      }
-      this.profiler.frameCount = (this.profiler.frameCount || 0) + 1;
-
-      if (typeof this.startMeasure === 'function') this.startMeasure('total');
-
-      this.frameCount++;
-      this.layerManager.frameCounter = this.frameCount;
-
-      // ⭐ SHAPE — пока есть активные переходы
-      if (this.patchManager.hasActiveTransitions()) {
-          this.patchManager.updateShapes();
-          this._cablesDirty = true;
-          this._voiceDirty = true;
-          this._fxDirty = true;
-      }
-
-      // ⭐ hasDragging — включая pan
-      const hasDragging =
-          this.draggingComponent ||
-          this.patchManager.draggingCable?.isDragging ||
-          this.isPanning;
-
-      if (hasDragging) {
-          this._wasDragging = true;
-      }
-
-      const needsRedraw =
-          hasDragging ||
-          this._voiceDirty ||
-          this._fxDirty ||
-          this._cablesDirty ||
-          this._forceRedraw ||
-          this._stickerDirty ||
-          this._hasAnimatedStickers() || 
-          this.frameCount % 30 === 0;
-
-      // ⭐ Рисуем "modules" (сетка + VOICE + FX) ТОЛЬКО когда реально надо
-      const modulesNeedRedraw =
-          this._voiceDirty ||
-          this._fxDirty ||
-          hasDragging ||
-          this._forceRedraw ||
-          this.frameCount % 30 === 0;
-
-      if (modulesNeedRedraw) {
-          // === CLEAR ===
-          if (typeof this.startMeasure === 'function') this.startMeasure('clear');
-          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-          if (typeof this.endMeasure === 'function') this.endMeasure('clear');
-
-          // === VOICE ===
-          if (typeof this.startMeasure === 'function') this.startMeasure('drawVoice');
-          this.drawLayer('voice');
-          if (typeof this.endMeasure === 'function') this.endMeasure('drawVoice');
-          this._voiceDirty = false;
-
-          // === FX ===
-          if (typeof this.startMeasure === 'function') this.startMeasure('drawFx');
-          this.drawLayer('fx');
-          if (typeof this.endMeasure === 'function') this.endMeasure('drawFx');
-          this._fxDirty = false;
-      }
-
-      // ⭐ STICKERS — отдельный слой, свой dirty-флаг
-      const stickerNeedsRedraw =
-          this._stickerDirty ||
-          hasDragging ||
-          this._forceRedraw ||
-          this._hasAnimatedStickers();
-
-      if (stickerNeedsRedraw) {
-          if (typeof this.startMeasure === 'function') this.startMeasure('stickers');
-          this._renderStickers();
-          if (typeof this.endMeasure === 'function') this.endMeasure('stickers');
-          this._stickerDirty = false;
-      }
-
-      // ⭐ OVERLAY: кабели и выделение
-      const overlayNeedsRedraw =
-          this._cablesDirty ||
-          hasDragging ||
-          this._forceRedraw ||
-          modulesNeedRedraw;   // если модули перерисованы — надо перерисовать и кабели (они на одном с ними слое)
-
-      if (overlayNeedsRedraw) {
-          if (this.selectedModule) {
-              this.drawModuleSelections();
-          }
-          this._renderCables();
-          this._cablesDirty = false;
-      }
-
-      // === DYNAMIC (LED, MiniVU, Graph) ===
-      this._renderDynamic();
-
-      // ⭐ Minimap — рисуем только когда нужно
-      if (this.minimap && this.minimap.visible) {
-          const minimapNeedsRedraw = 
-              this.minimap._boundsDirty ||
-              this.minimap._viewportDirty ||
-              this.minimap._arrowsDirty ||
-              this.minimap._isDragging;
-          
-          if (minimapNeedsRedraw) {
-              this.minimap.draw();
-          }
-      }
-
-      if (typeof this.endMeasure === 'function') this.endMeasure('total');
-
-      if (this.frameCount % 60 === 0) {
-          this.updateFPS(now);
-      }
-
-      requestAnimationFrame(() => this.animate());
+      // Этот метод теперь полностью управляется Renderer, но если он вызывается извне, делегируем:
+      this.renderer.animate();
   }
 
   requestMainRedraw() {
-      this._voiceDirty = true;
-      this._fxDirty = true;
-      // НЕ _cablesDirty, НЕ _stickerDirty
+      this.renderer.requestMainRedraw();
   }
 
   logPerformance() {
-    // Защита от отсутствия profiler
-    if (!this.profiler) return;
-
-    const now = performance.now();
-    const elapsed = now - (this.profiler.lastLogTime || now);
-
-    if (elapsed < 1000) return;
-
-    const times = this.profiler.times || {};
-    const frameCount = this.profiler.frameCount || 0;
-
-    // Сбрасываем счетчики
-    this.profiler.times = {
-      total: 0,
-      clear: 0,
-      drawVoice: 0,
-      drawFx: 0,
-      drawDivider: 0,
-      drawCables: 0,
-      stickers: 0, 
-    };
-    this.profiler.frameCount = 0;
-    this.profiler.lastLogTime = now;
+      this.renderer.logPerformance();
   }
 
   updateFPS(now) {
-    if (this.lastFPSUpdate === undefined) {
-      this.lastFPSUpdate = now;
-      this.frameCount = 0;
-      return;
-    }
-
-    this.frameCount++;
-
-    if (now - this.lastFPSUpdate >= 1000) {
-      this.currentFPS = this.frameCount;
-      this.frameCount = 0;
-      this.lastFPSUpdate = now;
-    }
+      this.renderer.updateFPS(now);
   }
 
   throttledUpdateUI = (() => {
@@ -2173,89 +1696,82 @@ class ModularSystem {
             // лучше создать далеко, чем не создать вовсе.
         }
 
-        // 7. Создаём модуль
-        const newModule = this.moduleFactory.createModule(
-          moduleType,
-          gridX,
-          gridY,
-          layerName,
-        );
-
+        // 7. Создаём модуль и регистрируем его состояние в одной транзакции
+        const newModule = this.moduleFactory.createModule(moduleType, gridX, gridY, layerName);
         if (newModule) {
-          newModule.layer = layerName;
-          newModule.parentSystem = this;
-          newModule.jsonId = this.generateJsonId(newModule);
-          newModule.jsonName = moduleType;
+            // ⭐ Снимок ДО изменения для корректного Undo
+            const snapshot = this.exportPatchToJson();
 
-          // ⭐ Пересоздаём csoundChannel с правильным jsonId
-          // (ModuleFactory создал канал с panel.moduleId — внутренний счётчик)
-          newModule.components.forEach(comp => {
-              if (comp.csoundChannel && comp.id !== undefined) {
-                  comp.csoundChannel =
-                      `module_${moduleType}_${newModule.jsonId}_${comp.id}`;
-                  if (comp.updateCsoundValue) {
-                      comp.updateCsoundValue(comp.getValue?.() ?? 0);
-                  }
-              }
-          });
+            await this.patch.transaction('Add module', async () => {
+                newModule.layer = layerName;
+                newModule.parentSystem = this;
+                newModule.jsonId = this.generateJsonId(newModule);
+                newModule.jsonName = moduleType;
 
-          this.csoundGen.addModule({
-            typeId: moduleType,
-            instanceId: newModule.jsonId,
-            instanceName: moduleType,
-            layer: layerName,
-            parameters: [],
-            mode: [],
-            defaultParams: moduleDef.defaultParams || [0],
-            defaultMode: moduleDef.mode || [],
-            inlets: moduleDef.inputs || 1,
-            outlets: moduleDef.outputs || 1,
-            isUser: moduleDef.isUser === true,
-          });
-          newModule.typeID = moduleType;
-          this.recomputeVariantUI();
+                newModule.components.forEach(comp => {
+                    if (comp.csoundChannel && comp.id !== undefined) {
+                        comp.csoundChannel = `module_${moduleType}_${newModule.jsonId}_${comp.id}`;
+                        if (comp.updateCsoundValue) {
+                            comp.updateCsoundValue(comp.getValue?.() ?? 0);
+                        }
+                    }
+                });
 
-          this.layerManager.addModuleToLayer(newModule, layerName);
-          this.components.push(newModule);
+                this.csoundGen.addModule({
+                    typeId: moduleType,
+                    instanceId: newModule.jsonId,
+                    instanceName: moduleType,
+                    layer: layerName,
+                    parameters: [],
+                    mode: [],
+                    defaultParams: moduleDef.defaultParams || [0],
+                    defaultMode: moduleDef.mode || [],
+                    inlets: moduleDef.inputs || 1,
+                    outlets: moduleDef.outputs || 1,
+                    isUser: moduleDef.isUser === true,
+                });
 
-          if (this.patchLoader && this.patchLoader.moduleMap) {
-            this.patchLoader.moduleMap.byId[newModule.jsonId] = newModule;
-            this.patchLoader.moduleMap.byLayer[layerName].push(newModule);
-          }
+                this.patch.addModule({
+                    jsonId: newModule.jsonId,
+                    jsonName: moduleType,
+                    layer: layerName,
+                });
 
-          // 8. Регистрируем LED/MiniVU каналы
-          if (this.csoundEngine && newModule.components) {
-              const leds = newModule.components.filter(c => c.constructor.name === 'LED');
-              leds.forEach(led => {
-                  if (led.sourceComponentId === null || led.sourceComponentId === undefined) return;
-                  const channelName = `led_${moduleType}_${newModule.jsonId}_${led.id}`;
-                  led.sourceChannel = channelName;
-                  this.csoundEngine.registerLedChannel(channelName);
-                  //console.log(`💡 Registered LED channel: ${channelName}`);
-              });
+                this.layerManager.addModuleToLayer(newModule, layerName);
+                this.components.push(newModule);
 
-              const mvus = newModule.components.filter(c => c.constructor.name === 'MiniVU');
-              mvus.forEach(mvu => {
-                  if (mvu.sourceComponentId === null || mvu.sourceComponentId === undefined) return;
-                  const channelName = `mvu_${moduleType}_${newModule.jsonId}_${mvu.id}`;
-                  mvu.sourceChannel = channelName;
-                  this.csoundEngine.registerLedChannel(channelName);
-                  //console.log(`📊 Registered MiniVU channel: ${channelName}`);
-              });
-          }
+                if (this.patchLoader && this.patchLoader.moduleMap) {
+                    this.patchLoader.moduleMap.byId[newModule.jsonId] = newModule;
+                    this.patchLoader.moduleMap.byLayer[layerName].push(newModule);
+                }
 
-          this.sortComponentsByZIndex();
-          this.minimap?._markDirty(); 
-          if (layerName === 'voice') this._voiceDirty = true;
-          else this._fxDirty = true;
-          this._cablesDirty = true;
+                if (this.csoundEngine && newModule.components) {
+                    const leds = newModule.components.filter(c => c.constructor.name === 'LED');
+                    leds.forEach(led => {
+                        if (led.sourceComponentId === null || led.sourceComponentId === undefined) return;
+                        const channelName = `led_${moduleType}_${newModule.jsonId}_${led.id}`;
+                        led.sourceChannel = channelName;
+                        this.csoundEngine.registerLedChannel(channelName);
+                    });
+                    const mvus = newModule.components.filter(c => c.constructor.name === 'MiniVU');
+                    mvus.forEach(mvu => {
+                        if (mvu.sourceComponentId === null || mvu.sourceComponentId === undefined) return;
+                        const channelName = `mvu_${moduleType}_${newModule.jsonId}_${mvu.id}`;
+                        mvu.sourceChannel = channelName;
+                        this.csoundEngine.registerLedChannel(channelName);
+                    });
+                }
+            });
 
-          if (this.csoundEngine.state === 'running') {
-              this._recompileDebounced();
-          }
-          this.undoManager?.push('Add module');
-          return newModule;   
+            this.sortComponentsByZIndex();
+            this.minimap?._markDirty();
+            this.recomputeVariantUI();
+            
+            // ⭐ Передаём снимок ДО изменения
+            this.undoManager?.push('Add module', snapshot);
+            return newModule;   
         }
+
       } catch (error) {
         console.error(`Ошибка при создании модуля ${moduleType}:`, error);
         this.showNotification(`❌ Ошибка: ${error.message}`);
@@ -2452,276 +1968,23 @@ class ModularSystem {
   }
 
   _renderStickers() {
-      const ctx = this.stickerCtx;
-      if (!ctx) return;
-
-      // Очищаем весь sticker-слой
-      ctx.clearRect(0, 0, this.stickerCanvas.width, this.stickerCanvas.height);
-
-      if (this.stickers.length === 0) return;
-
-      ctx.save();
-      ctx.translate(this.offsetX, this.offsetY);
-      ctx.scale(this.scale, this.scale);
-
-      const nowMs = performance.now();
-
-      // Порядок: behind → front
-      for (const s of this.stickers) {
-          if (s.z === 'behind') drawSticker(ctx, s, nowMs);
-      }
-      for (const s of this.stickers) {
-          if (s.z === 'front') drawSticker(ctx, s, nowMs);
-      }
-
-      // Выделение стикера — тоже здесь (слой поверх стикеров, но под кабелями)
-      if (this.selectedSticker) {
-          drawStickerSelection(ctx, this.selectedSticker);
-      }
-
-      ctx.restore();
+      this.renderer._renderStickers();
   }
 
   _renderCables() {
-      const ctx = this.overlayCtx;
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
-
-      ctx.save();
-      ctx.translate(this.offsetX, this.offsetY);
-      ctx.scale(this.scale, this.scale);
-
-      // 1. Кабели
-      this.patchManager.cables.forEach((cable) => {
-          cable.draw(ctx);
-      });
-
-      // 2. ⭐ OVERLAY-компоненты (меню PartSelector и т.п.)
-      //    Рисуются ПОВЕРХ кабелей.
-      const layers = this.layerManager.layers;
-      ['voice', 'fx'].forEach(layerName => {
-          const layer = layers[layerName];
-          if (!layer) return;
-          layer.modules.forEach(module => {
-              if (!module.components) return;
-              module.components.forEach(comp => {
-                  if (comp._isNewDragging) return;
-                  if (typeof comp.drawOverlay === 'function') {
-                      comp.drawOverlay(ctx);
-                  }
-              });
-          });
-      });
-
-      ctx.restore();
-
-      // 3. Перетаскиваемый кабель — поверх всего
-      if (this.patchManager.draggingCable?.isDragging) {
-          this.patchManager.drawDraggingCable(
-              ctx,
-              this.offsetX,
-              this.offsetY,
-              this.scale,
-          );
-      }
+      this.renderer._renderCables();
   }
 
   drawModuleSelections() {
-      const ctx = this.overlayCtx;   // ⭐ было this.ctx
-      if (!ctx) return;
-
-      ctx.save();
-      ctx.translate(this.offsetX, this.offsetY);
-      ctx.scale(this.scale, this.scale);
-
-      this.components.forEach((panel) => {
-          if (panel.isSelected && panel.pixelX !== null && panel.pixelY !== null) {
-              ctx.fillStyle = 'rgba(0, 170, 255, 0.1)';
-              ctx.fillRect(
-                  panel.pixelX - 5,
-                  panel.pixelY - 5,
-                  panel.width + 10,
-                  panel.height + 10,
-              );
-          }
-      });
-
-      ctx.restore();
+      this.renderer.drawModuleSelections();
   }
 
   drawLayer(layerName) {
-      const layer = this.layerManager.getLayer(layerName);
-      if (!layer) return;
-
-      // Сетка рисуется ОДИН РАЗ в animate() ДО drawLayer — не здесь.
-
-      this.ctx.save();
-      this.ctx.translate(this.offsetX, this.offsetY);
-      this.ctx.scale(this.scale, this.scale);
-
-      // === ВИЗУАЛЬНАЯ ПОДСВЕТКА КОЛЛИЗИЙ ПРИ DRAG ===
-      if (
-          this.draggingComponent &&
-          this.draggingComponent.type === 'drag' &&
-          this.draggingComponent.module &&
-          this.draggingComponent.module.layer === layerName
-      ) {
-          const module = this.draggingComponent.module;
-
-          const worldX = (this.lastMouseX - this.offsetX) / this.scale;
-          const worldY = (this.lastMouseY - this.offsetY) / this.scale;
-
-          // Snap через grid
-          const snapped = this.grid.snapToGrid(worldX, worldY);
-          const targetGridX = snapped.gridX - module.dragOffsetGridX;
-          const targetGridY = snapped.gridY - module.dragOffsetGridY;
-
-          const isFree = this.isGridCellFree(
-              layerName,
-              targetGridX,
-              targetGridY,
-              module.gridWidth,
-              module.gridHeight,
-              module,
-          );
-
-          // Пиксельные координаты целевой позиции
-          const pixelX = targetGridX * BASE_STEP_X;
-          const pixelY = targetGridY * BASE_STEP_Y;
-
-          // 1. Призрак
-          this.ctx.save();
-          this.ctx.globalAlpha = 0.3;
-          this.ctx.fillStyle = isFree ? '#00ff00' : '#ff0000';
-          this.ctx.fillRect(pixelX, pixelY, module.width, module.height);
-          this.ctx.restore();
-
-          // 2. Контур
-          this.ctx.strokeStyle = isFree ? '#00ff00' : '#ff0000';
-          this.ctx.lineWidth = 2;
-          this.ctx.setLineDash([5, 5]);
-          this.ctx.strokeRect(pixelX, pixelY, module.width, module.height);
-          this.ctx.setLineDash([]);
-
-          // 3. Текущая реальная позиция модуля
-          const currentPixelX = module.gridX * BASE_STEP_X;
-          const currentPixelY = module.gridY * BASE_STEP_Y;
-          this.ctx.strokeStyle = '#ffff00';
-          this.ctx.lineWidth = 3;
-          this.ctx.strokeRect(
-              currentPixelX,
-              currentPixelY,
-              module.width,
-              module.height,
-          );
-
-          // 4. Текст с координатами
-          this.ctx.fillStyle = isFree ? '#00ff00' : '#ff0000';
-          this.ctx.font = 'bold 12px Arial';
-          this.ctx.textAlign = 'center';
-          this.ctx.textBaseline = 'top';
-
-          if (isFree) {
-              this.ctx.fillText(
-                  `[${targetGridX}, ${targetGridY}] ✓`,
-                  pixelX + module.width / 2,
-                  pixelY + 5,
-              );
-          } else {
-              this.ctx.fillText(
-                  `[${targetGridX}, ${targetGridY}] ✗ BLOCKED`,
-                  pixelX + module.width / 2,
-                  pixelY + 5,
-              );
-              this.ctx.fillStyle = '#ffff00';
-              this.ctx.fillText(
-                  `Will return to [${module.lastValidGridX}, ${module.lastValidGridY}]`,
-                  pixelX + module.width / 2,
-                  pixelY + 25,
-              );
-          }
-      }
-
-      // === МОДУЛИ СЛОЯ ===
-      layer.modules.forEach((module) => {
-          // Grid → пиксели (мир бесконечный, слой без смещения)
-          const pixelX = module.gridX * BASE_STEP_X;
-          const pixelY = module.gridY * BASE_STEP_Y;
-
-          module.setPixelPosition(pixelX, pixelY);
-          module.draw(this.ctx);
-      });
-
-      this.ctx.restore();
+      this.renderer.drawLayer(layerName);
   }
-
 }
 
 let modularSystem; // Объявляем глобально
-
-
-window.debugModuleInfo = (index = 0) => {
-  if (!modularSystem || !modularSystem.components[index]) {
-    console.error('Module not found');
-    return;
-  }
-
-  const module = modularSystem.components[index];
-  console.log('=== DEBUG MODULE INFO ===');
-  console.log('Module:', module);
-  console.log('Title:', module.title);
-  console.log('Type:', module.type);
-  console.log('JSON Name:', module.jsonName);
-  console.log('JSON ID:', module.jsonId);
-  console.log('Module ID:', module.moduleId);
-  console.log('Layer:', module.layer);
-
-  // Проверяем определение
-  if (modularSystem.moduleFactory) {
-    const moduleType = module.jsonName || module.type;
-    const definition = modularSystem.moduleFactory.moduleRegistry[moduleType];
-    console.log('Definition:', definition);
-
-    if (definition) {
-      console.log('Definition keys:', Object.keys(definition));
-      console.log('Has typeID?', 'typeID' in definition);
-      console.log('Has type?', 'type' in definition);
-    }
-  }
-};
-
-window.debugAllModules = () => {
-  if (!modularSystem) return;
-
-  console.log('=== ALL MODULES ===');
-  modularSystem.components.forEach((module, i) => {
-    console.log(`[${i}] ${module.title || 'unnamed'}`, {
-      type: module.type,
-      jsonName: module.jsonName,
-      jsonId: module.jsonId,
-      moduleId: module.moduleId,
-    });
-  });
-};
-
-window.debugFactory = () => {
-  if (!modularSystem?.moduleFactory?.moduleRegistry) return;
-
-  console.log('=== MODULE FACTORY REGISTRY ===');
-  const registry = modularSystem.moduleFactory.moduleRegistry;
-
-  Object.keys(registry).forEach((key) => {
-    const def = registry[key];
-    console.log(`\n"${key}":`, {
-      displayName: def.displayName,
-      typeID: def.typeID,
-      type: def.type,
-      gridHeight: def.gridHeight,
-      components: def.components?.length || 0,
-    });
-  });
-};
 
 document.addEventListener('DOMContentLoaded', async () => {
     // ⭐ Инициализируем тему ДО создания системы
@@ -2884,250 +2147,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-  // Добавляем команды для дебага в консоли
-  window.debugSystem = () => {
-    console.log('=== DEBUG COMMANDS ===');
-    console.log('debugSystem() - показать это сообщение');
-    console.log('debugState() - состояние системы');
-    console.log('debugModules() - список модулей');
-    console.log('debugCables() - список кабелей');
-    console.log('debugLoadTestPatch() - загрузить тестовый патч');
-  };
-
-  window.debugState = () => {
-    console.log('=== SYSTEM STATE ===');
-    console.log(`Components: ${modularSystem.components.length}`);
-    console.log(`Cables: ${modularSystem.patchManager.cables.length}`);
-
-    // Layer info из layerManager
-    console.log('\n=== LAYERS (from layerManager) ===');
-    if (modularSystem.layerManager) {
-      Object.entries(modularSystem.layerManager.layers).forEach(
-        ([name, layer]) => {
-          console.log(`${name}: ${layer.modules.length} modules`);
-        },
-      );
-    }
-
-    // Module map НОВАЯ СТРУКТУРА
-    if (modularSystem.patchLoader?.moduleMap) {
-      console.log('\n=== MODULE MAP (NEW STRUCTURE) ===');
-      console.log(
-        `Total in byId: ${Object.keys(modularSystem.patchLoader.moduleMap.byId || {}).length}`,
-      );
-      console.log(
-        `Voice layer: ${(modularSystem.patchLoader.moduleMap.byLayer?.voice || []).length}`,
-      );
-      console.log(
-        `FX layer: ${(modularSystem.patchLoader.moduleMap.byLayer?.fx || []).length}`,
-      );
-
-      // Детали
-      console.log('\n=== DETAILS ===');
-      Object.entries(modularSystem.patchLoader.moduleMap.byId || {}).forEach(
-        ([id, module]) => {
-          console.log(
-            `  ${id}: ${module.jsonName || module.title} (layer: ${module.layer})`,
-          );
-        },
-      );
-    }
-
-    // Проверка целостности
-    console.log('\n=== INTEGRITY CHECK ===');
-    const panels = modularSystem.components.filter(
-      (c) => c instanceof Panel,
-    );
-    console.log(`Panels in components: ${panels.length}`);
-
-    panels.forEach((panel, i) => {
-      console.log(
-        `  [${i}] ${panel.title} (jsonId: ${panel.jsonId}, layer: ${panel.layer})`,
-      );
-    });
-  };
-
-  window.debugModules = () => {
-    console.log('=== MODULES ===');
-    modularSystem.components.forEach((comp, i) => {
-      if (comp instanceof Panel) {
-        console.log(
-          `[${i}] ${comp.title} (id: ${comp.moduleId}, jsonId: ${comp.jsonId})`,
-        );
-      }
-    });
-  };
-
-  window.debugModuleMap = () => {
-    console.log('=== MODULE MAP DETAILED ===');
-
-    if (!modularSystem.patchLoader?.moduleMap) {
-      console.log('❌ moduleMap not available');
-      return;
-    }
-
-    const map = modularSystem.patchLoader.moduleMap;
-
-    console.log(`📊 By ID (${Object.keys(map.byId || {}).length}):`);
-    Object.entries(map.byId || {}).forEach(([id, module]) => {
-      console.log(
-        `  ${id}: ${module.jsonName || module.title} (layer: ${module.layer})`,
-      );
-    });
-
-    console.log(`\n📊 By Layer Voice (${(map.byLayer?.voice || []).length}):`);
-    (map.byLayer?.voice || []).forEach((module) => {
-      console.log(`  ${module.jsonId}: ${module.jsonName || module.title}`);
-    });
-
-    console.log(`\n📊 By Layer FX (${(map.byLayer?.fx || []).length}):`);
-    (map.byLayer?.fx || []).forEach((module) => {
-      console.log(`  ${module.jsonId}: ${module.jsonName || module.title}`);
-    });
-  };
-
-  window.debugCables = () => {
-    console.log('=== CABLES ===');
-    modularSystem.patchManager.cables.forEach((cable, i) => {
-      const from = cable.fromJack?.parentModule?.title || 'unknown';
-      const to = cable.toJack?.parentModule?.title || 'unknown';
-      console.log(`[${i}] ${from} → ${to}`);
-    });
-  };
-
-  // Дебаг команды
-  window.debugLoadProcess = () => {
-    console.log('=== DEBUG LOAD PROCESS ===');
-    console.log('1. System state:');
-    console.log('   modularSystem:', !!modularSystem);
-    console.log('   patchLoader:', !!modularSystem?.patchLoader);
-    console.log('   patchManager:', !!modularSystem?.patchManager);
-    console.log('   uiManager:', !!modularSystem?.uiManager);
-
-    console.log('\n2. Testing file input directly...');
-
-    // Создаем тестовый файл input напрямую
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,.pch2';
-
-    input.onchange = (e) => {
-      console.log('   File input triggered!');
-      console.log('   Files:', e.target.files);
-
-      if (e.target.files[0]) {
-        console.log(`   File: ${e.target.files[0].name}`);
-        console.log(`   Size: ${e.target.files[0].size}`);
-
-        // Пробуем прочитать файл
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          console.log('   FileReader loaded');
-          console.log(`   Content length: ${event.target.result.length}`);
-
-          try {
-            const json = JSON.parse(event.target.result);
-            console.log('   JSON parsed successfully');
-            console.log('   JSON structure:', {
-              modules: json.modules?.length,
-              cables: json.cables?.length,
-              filename: json.filename,
-            });
-          } catch (err) {
-            console.error('   JSON parse error:', err);
-          }
-        };
-
-        reader.onerror = (err) => {
-          console.error('   FileReader error:', err);
-        };
-
-        reader.readAsText(e.target.files[0]);
-      }
-    };
-
-    // Триггерим клик
-    console.log('   Triggering click...');
-    input.click();
-    console.log('   Click triggered (dialog should open)');
-  };
-
-  window.testPatchLoad = async () => {
-    console.log('=== TEST PATCH LOAD ===');
-
-    if (!modularSystem?.patchLoader?.loadPatch) {
-      console.error('❌ patchLoader.loadPatch not available');
-      return;
-    }
-
-    // Тестовый патч
-    const testPatch = {
-      filename: 'test.json',
-      modules: [
-        {
-          name: 'Digitizer',
-          id: 1,
-          type: 0,
-          parameters: '[0,0,0,0,0,0,0,0]',
-          modes: [],
-          area: 'VOICE',
-          hpos: 0,
-          vpos: 0,
-        },
-      ],
-      cables: [],
-      textpad: '',
-    };
-
-    try {
-      console.log('   Loading test patch...');
-      const result = await modularSystem.patchLoader.loadPatch(testPatch);
-      console.log('   Test patch load result:', result);
-      console.log('   System state after:', {
-        components: modularSystem.components.length,
-        cables: modularSystem.patchManager.cables.length,
-      });
-    } catch (error) {
-      console.error('💥 Test patch load failed:', error);
-      console.error('   Stack:', error.stack);
-    }
-  };
-
-  window.debugLoadTestPatch = async () => {
-    console.log('Loading test patch...');
-    const testPatch = {
-      filename: 'test.json',
-      modules: [
-        {
-          name: 'VCO',
-          id: 1,
-          type: 0,
-          parameters: '[0,0,0,0,0,0,0,0]',
-          modes: [],
-          area: 'VOICE',
-          hpos: 0,
-          vpos: 0,
-        },
-        {
-          name: 'VCF',
-          id: 2,
-          type: 0,
-          parameters: '[0,0,0,0,0,0,0,0]',
-          modes: [],
-          area: 'VOICE',
-          hpos: 1,
-          vpos: 0,
-        },
-      ],
-      cables: [],
-      textpad: '',
-    };
-
-    await modularSystem.loadPatchFromJson(testPatch);
-    console.log('Test patch loaded');
-    debugState();
-  };
-
+  // ⭐ Debug helpers for console use
+  installDebugHelpers(modularSystem);
+  
   console.log(
     'ModularSystem initialized. Type debugSystem() for debug commands',
   );

@@ -1080,10 +1080,7 @@ export class CommandBus {
         const list = Array.isArray(found) ? found : [found];
         for (const c of list) this._controlApply(c, val);
 
-        sys._voiceDirty = true;
-        sys._fxDirty = true;
-        sys.forceRedraw?.();
-
+        sys.renderer.invalidate('all');
         return { id: panel.jsonId, applied: list.length, param, value: val };
     }
 
@@ -1236,14 +1233,9 @@ export class CommandBus {
         panel.gridY = y;
         panel.setPixelPosition(x * BASE_STEP_X, y * BASE_STEP_Y);
 
-        if (layer === 'voice') sys._voiceDirty = true;
-        else if (layer === 'fx') sys._fxDirty = true;
-        sys._cablesDirty = true;
-        sys._forceRedraw = true;
-
+        sys.renderer.invalidate('all'); // Перемещение модуля затрагивает и слой, и кабели
         sys.minimap?._markDirty?.();
         sys.undoManager?.push?.(`Move module ${id}`);
-        sys.forceRedraw?.();
 
         return { id: panel.jsonId, gridX: x, gridY: y, layer };
     }

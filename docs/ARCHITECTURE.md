@@ -127,23 +127,31 @@ A UDO may declare:
 
 ```
 Module (JS) + Cable (JS)
-      │
-      ▼
-CsoundGenerator.addModule() / addCable()
-      │
-      ▼
-CsoundGenerator.generateOrc()
-  1. _prepareConverters()          — K2A / A2K before receiving module
-  2. _collectMappingFtgens()       — ftgen for ;@ map tables (numbers from 2000)
-  3. _collectWtFtgens()            — user wavetables, giWt<N> ftgen N ...
-  4. _generateWtDefaults()         — defaults for unused 1000..1127 (1000 = sine, rest = GEN2 0 0)
-  5. UDO section (includes, sorted)
-  6. instr 100..100+N-1 (voice)    — per-voice copies, scope only for voice 0
-  7. instr 2 (fx)
-  8. instr 5 (BPM poller), 6 (voice launcher), 4 (offline render)
-      │
-      ▼
-CsoundEngine.compileOrc() + start()
+       │
+       ▼
+ Patch.addModule / addCable / removeModule / removeCable
+ (mutates state, emits onChange after transaction)
+       │
+       ▼
+ Subscribers react:
+   • Renderer.invalidate(layer)
+   • CsoundEngine schedules one debounced recompile (if running)
+   • UndoManager records one step (snapshot taken BEFORE mutation)
+   • Minimap marks dirty
+        │
+        ▼
+ CsoundGenerator.generateOrc()
+
+  1.  Async loading: variants, mapping tables, UDO texts.
+  2.  Sync planning: resolve variants, snapshot modules/cables, planBuses() (pure, deterministic planner).
+  3.  Code generation: scope, voice and FX code, zakinit (sizes from plan).
+  4.  UDO section (includes, sorted)
+  5.  instr 100..100+N-1 (voice)    — per-voice copies, scope only for voice 0
+  6.  instr 2 (fx)
+  7.  instr 5 (BPM poller), 6 (voice launcher), 4 (offline render)
+         │
+         ▼
+     CsoundEngine.compileOrc() + start()
 ```
 
 **BPM:** `gkBPM init 120` in ORC header; `instr 5` polls `chnget "bpm"` every k-cycle and updates `gkBPM` (ignored if channel is 0). `i5` is scheduled only via `generateSco()` — never hardcode `sco` in `CsoundEngine`. After `init()` / `recompile()` the engine calls `setChannel('bpm', getBPM())`, otherwise the channel is `0` and `instr 5` silently no-ops.
@@ -262,6 +270,13 @@ theme.isLcd, theme.getTextColor(), theme.getAccentColor(), theme.applyGlow(ctx),
 
 **All `draw()` use `getCurrentTheme()`**. LCD — single accent fill.
 
+## Patch model
+`src/patch/Patch.js` owns the runtime state of the patch (modules, cables, stickers, wavetables). All mutations go through `patch.transaction(label, fn)`, which aggregates changes and emits one `onChange` event at the end.
+
+`src/patch/PatchSerializer.js` turns the current state into patch JSON — no DOM, no dialogs, no notifications. Used by `ModularSystem.exportPatchToJson()` (delegate) and `UndoManager` (for snapshots).
+
+`src/render/Renderer.js` owns the four canvases, the animation loop, the redraw flags (`_voiceDirty`, `_fxDirty`, `_cablesDirty`, `_stickerDirty`) and the frame profiler. External code invalidates via `system.renderer.invalidate('voice' | 'fx' | 'cables' | 'stickers' | 'all')` or `system.forceRedraw()` (delegate to `invalidate('all')`).
+
 ## Patch format
 
 ```json
@@ -323,12 +338,11 @@ See [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) (user-facing) and
     same-module Input/Output.
 11. **BPM channel is literal `"bpm"`** — `setChannel('bpm', v)` ↔ `chnget "bpm"`.
     `instr 5` must be scheduled via `generateSco()` (never hardcoded `sco`).
-12. **MIDI Learn** lives on `BaseComponent.midiMapping`; `Knob`/`Slider`
-    override `applyMidiValue(0..127)`. After applying, set `_voiceDirty` /
-    `_fxDirty` — `setValue()` does not redraw by itself.
+12. **MIDI Learn** lives on `BaseComponent.midiMapping`; `Knob`/`Slider` override `applyMidiValue(0..127)`. After applying, set `_voiceDirty` / `_fxDirty` — `setValue()` does not redraw by itself. Parameter changes go directly to Csound channels — they must never trigger `patch.transaction` or `_recompileDebounced`.
 13. **Code comments — always English** (inline `//`, JSDoc, Csound `;`), regardless
     of user language.
 14. **`NoteScheduler` never touches `CsoundEngine` directly** — only `VoiceAllocator.handleMidiMessage()`. `CsoundEngine.midiMessage()` is legacy/no-op.
+15. **Patch mutations** go through `patch.transaction(label, fn)`. Commands and handlers must not call `_recompileDebounced()` directly for patch edits — the `Patch.onChange` subscriber handles it.
 
 Full rules: [`AI Context.md`](AI_Context.md) → *Development rules*.
 

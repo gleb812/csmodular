@@ -17,7 +17,12 @@ export class PatchManager {
 
   // === ОСНОВНЫЕ ОПЕРАЦИИ С КАБЕЛЯМИ ===
 
-  addCable(fromJack, toJack) {
+  /**
+   * @param {BaseJack} fromJack
+   * @param {BaseJack} toJack
+   * @returns {Promise<Cable|null>}
+   */
+  async addCable(fromJack, toJack) {
       if (this.system?.locked) {
           this.system.showNotification?.('🔒 Patch is locked');
           return null;
@@ -28,42 +33,108 @@ export class PatchManager {
 
       let actualFrom = fromJack;
       let actualTo = toJack;
-
+      // Нормализуем направление: всегда от Output к Input
       if (fromJack.direction === 'input' && toJack.direction === 'output') {
           actualFrom = toJack;
           actualTo = fromJack;
       }
 
-      // ⭐ Один кабель на ВХОД. Выход может fan-out на много входов.
+      // Если на вход уже что-то подключено, удаляем старый кабель (silent, чтобы не триггерить undo/recompile дважды)
       const existingTo = this.cables.find(c => c.toJack === actualTo);
-      if (existingTo) this.removeCable(existingTo, { silent: true });
+      if (existingTo) {
+          await this.removeCable(existingTo, { silent: true });
+      }
 
       const cableColor = this.determineCableColor(actualFrom);
-
       const cable = new Cable(actualFrom, actualTo, cableColor);
-      this.cables.push(cable);
+
+      // ⭐ Снимок ДО изменения для корректного Undo
+      const snapshot = this.system.exportPatchToJson();
+
+      // ⭐ Атомарная транзакция: мутация состояния + уведомление подписчиков
+      await this.system.patch.transaction('Add cable', async () => {
+          this.cables.push(cable);
+          this.system.patch.addCable(cable);
+      });
 
       this.updateJackConnection(actualFrom, cable);
       this.updateJackConnection(actualTo, cable);
-
       console.log(`✅ Cable added (color: ${cableColor}). Total: ${this.cables.length}`);
 
-      if (this.system) this.system._cablesDirty = true;
+      if (this.system) this.system.renderer.invalidate('cables');
       if (this.system?.csoundGen) this.system.csoundGen.addCable(cable);
 
-      // ⭐ variants влияют на ORC (K2A/A2K, ins/outs) — пересчитать ДО recompile,
-      //    но без второго recompile внутри.
+      // ⭐ recomputeVariantUI обновляет UI, но больше не должен вызывать recompile вручную,
+      // так как подписчик Patch уже запланировал его один раз при 'cable' change.
       if (this.system?.recomputeVariantUI) {
           this.system.recomputeVariantUI([actualFrom.parentModule, actualTo.parentModule]);
       }
 
-      if (this.system?.csoundEngine?.state === 'running') {
-          this.system._recompileDebounced();
+      // ⭐ Передаём снимок ДО изменения в UndoManager
+      if (this.system?.undoManager) {
+          this.system.undoManager.push('Add cable', snapshot);
       }
-      if (cable && this.system?.undoManager) {
-          this.system.undoManager.push('Add cable');
-      }
+
       return cable;
+  }
+
+  /**
+   * @param {Cable} cable
+   * @param {{ silent?: boolean, force?: boolean }} [opts]
+   * @returns {Promise<void>}
+   */
+  async removeCable(cable, opts = {}) {
+      if (this.system?.locked && !opts.force) {
+          this.system.showNotification?.('🔒 Patch is locked');
+          return;
+      }
+
+      const index = this.cables.indexOf(cable);
+      if (index === -1) return;
+
+      const fromJack = cable.fromJack;
+      const toJack = cable.toJack;
+
+      // ⭐ Снимок ДО изменения для корректного Undo
+      const snapshot = this.system.exportPatchToJson();
+
+      // ⭐ Атомарная транзакция
+      await this.system.patch.transaction('Remove cable', async () => {
+          this.cables.splice(index, 1);
+          this.system.patch.removeCable(cable.id);
+      });
+
+      // Визуальная и логическая очистка джеков
+      if (fromJack) fromJack.removeCable(cable);
+      if (toJack) toJack.removeCable(cable);
+      cable.disconnect();
+      if (fromJack) fromJack.updateCenterColor(fromJack.getEffectiveColor());
+      if (toJack) toJack.updateCenterColor(toJack.getEffectiveColor());
+
+      if (this.system) this.system.renderer.invalidate('cables');
+      if (this.system?.csoundGen) this.system.csoundGen.removeCable(cable);
+
+      // ⭐ Осциллограф: убираем канал, привязанный к этому кабелю
+      if (this.system?.scopeWindow?.removeChannel) {
+          this.system.scopeWindow.removeChannel(cable.id);
+      }
+      if (this.system?.csoundEngine?.unregisterScopeTable) {
+          this.system.csoundEngine.unregisterScopeTable(cable.id);
+      }
+
+      // ⭐ Внутренний вызов (например, из addCable при замене кабеля) — не дёргаем вариант/recompile/undo
+      if (opts.silent) return;
+
+      if (this.system?.recomputeVariantUI) {
+          this.system.recomputeVariantUI(
+              [fromJack?.parentModule, toJack?.parentModule].filter(Boolean)
+          );
+      }
+
+      // ⭐ Передаём снимок ДО изменения в UndoManager
+      if (this.system?.undoManager) {
+          this.system.undoManager.push('Delete cable', snapshot);
+      }
   }
 
   getCablesForJack(jack) {
@@ -93,8 +164,7 @@ export class PatchManager {
       const cables = this.getCablesForJack(jack);
       cables.forEach(c => c.setVisualColor(colorHex));
       if (this.system) {
-          this.system._cablesDirty = true;
-          if (this.system.forceRedraw) this.system.forceRedraw();
+          this.system.renderer.invalidate('cables');
       }
       return cables.length;
   }
@@ -104,8 +174,7 @@ export class PatchManager {
       cables.forEach(c => c.resetVisualColor());
       jack.updateCenterColor(jack.getEffectiveColor());
       if (this.system) {
-          this.system._cablesDirty = true;
-          if (this.system.forceRedraw) this.system.forceRedraw();
+          this.system.renderer.invalidate('cables');
       }
       return cables.length;
   }
@@ -121,75 +190,27 @@ export class PatchManager {
       jack.updateCenterColor(jack.getEffectiveColor());
   }
 
-  /**
-   * @param {Cable} cable
-   * @param {{ silent?: boolean }} [opts] — silent: не триггерить recompute/recompile
-   *                                          (для внутреннего вызова из addCable)
-   */
-  removeCable(cable, opts = {}) {
-      if (this.system?.locked && !opts.force) {
-          this.system.showNotification?.('🔒 Patch is locked');
-          return null;
-      }
-      const index = this.cables.indexOf(cable);
-      if (index === -1) return;
-
-      const fromJack = cable.fromJack;
-      const toJack = cable.toJack;
-
-      if (fromJack) fromJack.removeCable(cable);
-      if (toJack) toJack.removeCable(cable);
-
-      cable.disconnect();
-      this.cables.splice(index, 1);
-
-      if (fromJack) fromJack.updateCenterColor(fromJack.getEffectiveColor());
-      if (toJack) toJack.updateCenterColor(toJack.getEffectiveColor());
-
-      if (this.system) {
-          this.system._cablesDirty = true;
-          if (this.system.forceRedraw) this.system.forceRedraw();
-      }
-      if (this.system?.csoundGen) {
-          this.system.csoundGen.removeCable(cable);
-      }
-
-      // ⭐ Осциллограф: убираем канал, привязанный к этому кабелю
-      if (this.system?.scopeWindow?.removeChannel) {
-          this.system.scopeWindow.removeChannel(cable.id);
-      }
-      if (this.system?.csoundEngine?.unregisterScopeTable) {
-          this.system.csoundEngine.unregisterScopeTable(cable.id);
-      }
-
-      // ⭐ Внутренний вызов из addCable — не дёргаем вариант/recompile,
-      //    addCable сделает это один раз в конце с учётом ОБОИХ изменений.
-      if (opts.silent) return;
-
-      if (this.system?.recomputeVariantUI) {
-          this.system.recomputeVariantUI(
-              [fromJack?.parentModule, toJack?.parentModule].filter(Boolean)
-          );
-      }
-      if (this.system?.csoundEngine?.state === 'running') {
-          this.system._recompileDebounced();
-      }
-      if (!opts.silent && this.system?.undoManager) {
-          this.system.undoManager.push('Delete cable');
-      }
-  }
-
   clear() {
       this.cables.forEach(cable => {
           if (cable.fromJack) cable.fromJack.removeCable(cable);
           if (cable.toJack) cable.toJack.removeCable(cable);
           cable.disconnect();
       });
+
       this.cables = [];
+
+      // ⭐ Patch transaction — генерирует событие onChange
+      if (this.system?.patch) {
+          this.system.patch.transaction('Clear cables', () => {
+              this.system.patch.clearCables();
+          });
+      }
+
       if (this.system) {
           this.system._cablesDirty = true;
           if (this.system.forceRedraw) this.system.forceRedraw();
       }
+
       if (this.system?.csoundGen) this.system.csoundGen.clearCables();
       // ⭐ один recompute на весь clear
       if (this.system?.recomputeVariantUI) this.system.recomputeVariantUI();

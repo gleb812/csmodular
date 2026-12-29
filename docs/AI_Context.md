@@ -157,6 +157,22 @@ Up to 128 user tables, numbers `1000..1127`, stored **in the patch**. `system.wa
 
 **Terminal:** `ft N T S GEN p...` (`T` must be 0; `N=0` = auto), `ftsize N`, `ftrm`/`ftdel N` (no shift), `ftcopy A B`, `ftmv A B`, `ftls`, `ftld`, `ftsa` (JSON `{ftsize, tables[]}`).
 
+## Patch model
+`src/patch/Patch.js` — single owner of patch state (modules, cables, stickers, wavetables). All mutations go through `patch.transaction(label, fn)`, which emits exactly one `onChange({ kinds, label })` event at the end.
+
+Subscribers react instead of each caller notifying them:
+- **Renderer** — invalidates affected layers (`voice` / `fx` / `cables` / `stickers`).
+- **CsoundEngine** — schedules one debounced recompile, only if running, and only for sound-affecting changes (`module` / `cable` / `wavetable`). Moving a module or sticker does NOT recompile.
+- **UndoManager** — records one step per transaction. Snapshot is taken **before** the mutation, so the first undo correctly reverts the action.
+- **Minimap** — marks itself dirty on structural changes.
+
+Rules:
+- Parameter changes (knobs, sliders) go directly to Csound channels. They must NEVER cause a recompile.
+- `patch.transaction('Load patch', async () => { ... })` wraps the entire patch load — one recompile, one undo step.
+- `patch.addModule(...)`, `patch.removeModule(id)`, `patch.addCable(...)`, `patch.removeCable(id)` are the only mutation entry points.
+- Nested transactions are flattened into the outer one.
+- Empty transactions (no mutations) do NOT emit `onChange`.
+
 ## Data flow
 
 ### ORC generation — `CsoundGenerator.generateOrc()`
@@ -180,11 +196,16 @@ Up to 128 user tables, numbers `1000..1127`, stored **in the patch**. `system.wa
 2. `CsoundGenerator.addCable(cable)` → assigns bus
 3. `recomputeVariantUI()` (async) → recompile
 
-### Bus allocation — `_busNumber(localBus, type, voiceId)`
-
-`localBus` is per-voice. Absolute bus = `localBus + voiceId * _audioBusCount` (audio) or `localBus + voiceId * _controlBusCount` (control). **`zakinit = _audioBusCount * N, _controlBusCount * N`** (`getZakInitString()`).
-
-`formatModuleLine(module, voiceId)` must call `_busNumber` for **every** bus number: `inletBuses` / `outletBuses` (`[{bus, type}]`), converter lines, tap buses, LED / MiniVU lines. **`gaL` / `gaR` are global** — NOT multiplied by voiceId.
+### Bus allocation — `src/csound/BusPlanner.js`
+Replaced incremental allocation with a pure, deterministic planner run once per `generateOrc()`.
+- `planBuses({ modules, cables, numVoices })` returns a `BusPlan`.
+- Four independent ranges: voice audio, voice control, FX audio, FX control (each starts at local bus 2).
+- `plan.cableBus(cableId)`, `plan.converter(cableId, inputId)`, `plan.tap(moduleKey, dir, jackId)`.
+- `plan.absolute(localBus, rate, voiceId, layer)` converts local to absolute zak bus.
+- `plan.zakSize()` returns `{ audio, control }` for `zakinit`.
+- `formatModuleLine` reads buses strictly from `this._currentPlan`. Unplanned lookups throw an error.
+- `gaL` / `gaR` / `gaFX1` / `gaFX2` are global — NOT zak buses.
+- Scope tables store only `cableId` and `tableNum`; bus/rate are looked up from the plan during generation.
 
 ### Scope
 
@@ -215,7 +236,9 @@ If `moduleDef.needsVoiceId === true`, `formatModuleLine` appends `voiceId` as th
 **Never** raw `fetch('/csound/modules/user/...')` — Vite SPA-fallback returns `index.html`. **Tauri:** user UDOs in `<lib>/modules/<Name>.txt`, not `csound/modules/`.
 
 ### Recompile
-`reset()` + `setOption('-odac')` + `setOption('-m0')` + `compileOrc` + `readScore` + `start`. Score via `generateSco()` (BPM `i5`, voice launcher `i6`). After: `_resyncAllControls()` pushes UI values back. **Voice config change (`numVoices`, `mode`)** → full `stop()` + `init()`, not `recompile`. `CsoundGenerator.reset()` clears `modules`, `includes`, cables; **base UDOs (`led_rms.txt`, `mVU_rms.txt`) must be re-added after `includes.clear()`**.
+`reset()` + `setOption('-odac')` + `setOption('-m0')` + `compileOrc` + `readScore` + `start`. Score via `generateSco()` (BPM `i5`, voice launcher `i6`). After: `_resyncAllControls()` pushes UI values back. Voice config change (`numVoices`, `mode`) → full `stop()` + `init()`, not `recompile`. `CsoundGenerator.reset()` clears `modules`, `includes`, cables; base UDOs (`led_rms.txt`, `mVU_rms.txt`) must be re-added after `includes.clear()`.
+
+**Trigger policy:** Only the `Patch.onChange` subscriber in `ModularSystem` calls `_recompileDebounced()` for patch edits. Changes to settings (theme, voice config) or module code may still request recompile explicitly. Adding a module, deleting a module with several cables, and loading a patch each cause exactly one recompile.
 
 ### Hot-reload (main app, user only)
 `BottomBar ⟳` → `ModularSystem.reloadUserModules()`:
@@ -229,6 +252,8 @@ If `moduleDef.needsVoiceId === true`, `formatModuleLine` appends `voiceId` as th
 **Limitations:** `csoundName` not overwritten from txt if already set; removed jack → its cables removed, new jack does not restore cables; **user modules only**; no auto hot-reload (only button; `BroadcastChannel` — in `TODO.md`).
 
 **⚠️ `ModuleFactory.loadModule`:** collision condition must be `prev.library && prev.library !== lib` (not `prev.library !== lib`) — otherwise `undefined` library skips reload.
+
+The entire hot-reload is wrapped in `patch.transaction('Reload user modules', async () => { ... })` so it produces one recompile and one undo step, regardless of how many modules are reloaded.
 
 ## Jack addressing (cables in patch JSON)
 
@@ -392,6 +417,9 @@ Separate entry: `editor.html` → `editor/editor.js` → `EditorApp`. Fixed dock
 | `Toast` | `editor/ui/Toast.js` | Notifications |
 | `ContextMenu` | `editor/ui/ContextMenu.js` | Generic context menu |
 | `ModuleContextMenu` | `editor/ui/ModuleContextMenu.js` | Editor menu builder |
+| Patch | src/patch/Patch.js | Centralized patch state (modules, cables, stickers, wavetables). Emits `onChange` after each transaction. |
+| PatchSerializer | src/patch/PatchSerializer.js | Pure serializer: state → patch JSON. No DOM, no dialogs. |
+| Renderer | src/render/Renderer.js | Owns four canvases, animation loop, redraw flags, profiler. |
 
 Legacy `ModulePropertiesWindow` / `ComponentPropertiesWindow` — headless, DOM detached. Only `_showMappingBrowser()` still used. `EditorApp.uiManager` is a stub — `{ showNotification, updateZoomInfo }` from `ui/Toast.js`.
 
@@ -498,8 +526,8 @@ Grouped by area. Full list → `ARCHITECTURE.md` → *Development rules (short)*
 3. **`phasor` frequency = `(sr / ksmps) / bufferSize`**, not `1/bufferSize`.
 4. **`tablew` with normalized index needs `ixmode=1`.**
 5. **No `p4` inside UDO** — `p4` is `0` in opcodes. Pass `voiceId` as trailing `i`-argument (`needsVoiceId: true` → `formatModuleLine` appends it).
-6. **Polyphony bus shift via `_busNumber(localBus, type, voiceId)`** — every bus number in `formatModuleLine` goes through it. `gaL`/`gaR` are global — do NOT shift.
-7. **`zakinit` multiplies by `_numVoices`** — `_audioBusCount * N, _controlBusCount * N`. Changing `_numVoices` requires `stop()` + `init()`.
+6. Polyphony bus shift via `plan.absolute(localBus, type, voiceId, layer)` — every bus number in `formatModuleLine` goes through it. `gaL`/`gaR` are global — do NOT shift.
+7. `zakinit` sizes are calculated by `plan.zakSize()` based on `_numVoices`. Changing `_numVoices` requires `stop()` + `init()`.
 8. **Scope only for `voice 0`** — `v > 0` gets `; scope: voice 0 only`.
 9. **BPM channel is literal `"bpm"`** — `setChannel('bpm', v)` ↔ `chnget "bpm"` in `instr 5`. `instr 5` scheduled via `generateSco()` — never hardcode `sco` in `CsoundEngine`.
 10. **`CsoundEngine` score via `generateSco()`** — `i6` (voice launcher) reads `_numVoices` from `CsoundGenerator`.
@@ -528,29 +556,30 @@ Grouped by area. Full list → `ARCHITECTURE.md` → *Development rules (short)*
 **MIDI / NoteScheduler**
 30. **`MidiManager` never touches Csound directly** — **`NoteScheduler` routes only to `VoiceAllocator.handleMidiMessage()`**; `CsoundEngine.midiMessage` is legacy/no-op — do not call.
 31. **MIDI enabled by user click** (`MI`) — never auto-init.
-32. **MIDI Learn:** `BaseComponent.midiMapping` (default `null`); `Knob`/`Slider` override `applyMidiValue(0..127)`. `_handleMidiCC` must set `_voiceDirty`/`_fxDirty` after applying (`setValue` does NOT redraw by itself).
+32. MIDI Learn: `BaseComponent.midiMapping` (default `null`); `Knob` / `Slider` override `applyMidiValue(0..127)`. `_handleMidiCC` must set `_voiceDirty` / `_fxDirty` after applying (`setValue` does NOT redraw by itself). Parameter changes go directly to Csound channels — they must NEVER trigger `patch.transaction` or `_recompileDebounced`.
 
 **Commands / transports**
 33. **All UI/remote commands go through `CommandBus.execute(name, args)`.** Short and long names are the same registry entries. No ad-hoc `switch` on `msg.cmd`.
 34. **`CommandDock` holds UI state only** (`_cmdVerbose`, `_pendingConfirm`, history). Business state lives in `system` / `csoundEngine` / `commandBus`. Must work headless (OSC/HTTP).
+35. All patch-mutating commands (`+`, `mv`, `rm`, `con`, `dis`, `load`, `reset`) go through `patch.transaction(...)`. Commands must NOT call `_recompileDebounced()` directly — the `Patch.onChange` subscriber handles it.
 
 **PatchLoader / Splash**
-35. **`PatchLoader.loadPatch(patchData, opts)` — `opts.onProgress(pct, label)`** required for start patch. `loadBuiltinPatch(name, opts)` forwards `opts`.
-36. **`Splash.openAbout()` ≠ `openSplash()`** — `about` mode: no progress bar, `_readyForClose = true` immediately; `startup` mode: progress bar, `_readyForClose = false` until `setReadyToClose(true)`. Do not break the split.
+36. **`PatchLoader.loadPatch(patchData, opts)` — `opts.onProgress(pct, label)`** required for start patch. `loadBuiltinPatch(name, opts)` forwards `opts`.
+37. **`Splash.openAbout()` ≠ `openSplash()`** — `about` mode: no progress bar, `_readyForClose = true` immediately; `startup` mode: progress bar, `_readyForClose = false` until `setReadyToClose(true)`. Do not break the split.
 
 **ContextMenu**
-37. **Tree — categories hidden (`display:none`), expanded by clicking root.** No colored dots on categories. Highlight: `hover` (#252525) / `active` (#2a2a2a + border-left #0af, single `_activeTreeEl`). Patch actions — only in `BottomBar`.
+38. **Tree — categories hidden (`display:none`), expanded by clicking root.** No colored dots on categories. Highlight: `hover` (#252525) / `active` (#2a2a2a + border-left #0af, single `_activeTreeEl`). Patch actions — only in `BottomBar`.
 
 **Editor / grid**
-38. **Grid step = `BASE_STEP_X/Y * multX/multY`.** No hardcoded 20/15.
-39. **`Panel.draw()` sets `comp._panelHeight = this.height`** before `comp.draw()` — needed by `PartSelector.getMenuBounds()`.
-40. **`PartSelector` requires `this.onChange = null`** in constructor — `ModuleFactory` wraps `onChange` for Csound `setControlChannel`.
-41. **`indicator`** requires `sourceComponentId` pointing to same-module Input/Output. Missing → disabled with warn.
-42. **Overlay drawing** via `comp.drawOverlay(ctx)` in separate pass after all panels (`EditorApp.drawOverlays()`, `ModularSystem._renderCables()` overlay loop). Never inside `comp.draw()`.
-43. **`PatchManager.updateJackConnection` never paints jack with cable's color.**
-44. **`BaseJack.originalType`** (immutable), **`.type`** (mutable, variant-applied), **`.bandwidth`** (must match UDO `;@ strict`).
-45. **`CABLE_COLORS` and `TYPE_FAMILY` in `src/constants.js`.** No local copies.
-46. **All `draw()` use `getCurrentTheme()`**.
+39. **Grid step = `BASE_STEP_X/Y * multX/multY`.** No hardcoded 20/15.
+40. **`Panel.draw()` sets `comp._panelHeight = this.height`** before `comp.draw()` — needed by `PartSelector.getMenuBounds()`.
+41. **`PartSelector` requires `this.onChange = null`** in constructor — `ModuleFactory` wraps `onChange` for Csound `setControlChannel`.
+42. **`indicator`** requires `sourceComponentId` pointing to same-module Input/Output. Missing → disabled with warn.
+43. **Overlay drawing** via `comp.drawOverlay(ctx)` in separate pass after all panels (`EditorApp.drawOverlays()`, `ModularSystem._renderCables()` overlay loop). Never inside `comp.draw()`.
+44. **`PatchManager.updateJackConnection` never paints jack with cable's color.**
+45. **`BaseJack.originalType`** (immutable), **`.type`** (mutable, variant-applied), **`.bandwidth`** (must match UDO `;@ strict`).
+46. **`CABLE_COLORS` and `TYPE_FAMILY` in `src/constants.js`.** No local copies.
+47. **All `draw()` use `getCurrentTheme()`**.
 
 ## Style
 

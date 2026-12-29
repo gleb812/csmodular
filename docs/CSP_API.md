@@ -120,6 +120,9 @@ c.send_message("/csp/module/add", ["VCO", "voice"])
 - OSC in binds to `0.0.0.0` — **all interfaces**. Use firewall, or change to `127.0.0.1` if TouchOSC runs on the same machine.
 - **No auth**. Do not expose `8765` to the internet.
 
+## Atomicity
+All patch-mutating commands (`/csp/module/add`, `/csp/module/remove`, `/csp/cable/connect`, `/csp/cable/remove`, `/csp/main/reset`, `/csp/main/new`, `/csp/main/load`) run inside a single `patch.transaction`. Each produces exactly one undo step and (if Csound is running) exactly one debounced recompile, regardless of how many internal mutations occur.
+
 ## Tauri
 
 Tauri app is a separate window; bridge runs **outside** (same as web — `cd bridge && npm start`). UI auto-connects. Bundling bridge into Tauri as a sidecar — TODO.

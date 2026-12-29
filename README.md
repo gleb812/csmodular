@@ -89,9 +89,12 @@ ftls                     list wavetables
 .
 ├── src/                 # Frontend (main app)
 │   ├── api/             # libraryStore — module libraries (web / Tauri)
-│   ├── csound/          # CsoundEngine, CsoundGenerator, MappingTables
+│   ├── csound/          # CsoundEngine, CsoundGenerator, BusPlanner, MappingTables
 │   ├── components/      # UI components (Knob, Slider, LED, MiniVU, ...)
 │   ├── managers/        # EventManager, LayerManager, UIManager
+│   ├── patch/           # Patch (centralized state), PatchSerializer
+│   ├── render/          # Renderer (canvases, animation loop, profiler)
+│   ├── debug/           # Console helpers (installDebugHelpers)
 │   ├── theme/           # LCD theme
 │   ├── commands/        # CommandBus — single registry (OSC / HTTP / terminal)
 │   └── ui/              # ContextMenu, DesignSettingsPanel, ScopeWindow, ...

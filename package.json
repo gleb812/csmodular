@@ -9,13 +9,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "bridge": "node bridge/csp-bridge.js"
+    "bridge": "node bridge/csp-bridge.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.1",
     "concurrently": "^8.2.2",
     "terser": "^5.51.2",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^1.6.0"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.2",

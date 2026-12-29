@@ -207,11 +207,7 @@ export class Panel {
       }
 
       if (this.parentSystem) {
-          if (this.layer === 'voice') {
-              this.parentSystem._voiceDirty = true;
-          } else if (this.layer === 'fx') {
-              this.parentSystem._fxDirty = true;
-          }
+          this.parentSystem.renderer.invalidate(this.layer);
       }
   }
 
@@ -219,12 +215,8 @@ export class Panel {
   setLedDirty() {
       this.dirty = true;
       if (this.parentSystem) {
-          if (this.layer === 'voice') {
-              this.parentSystem._voiceDirty = true;
-          } else if (this.layer === 'fx') {
-              this.parentSystem._fxDirty = true;
-          }
-          this.parentSystem._cablesDirty = true;   // ← ВЕРНУТЬ
+          // Изменение LED затрагивает и слой модуля, и кабели (из-за overlay)
+          this.parentSystem.renderer.invalidate('all');
       }
   }
 

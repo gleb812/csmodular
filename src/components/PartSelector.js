@@ -452,7 +452,7 @@ export class PartSelector extends BaseComponent {
         this.isPressed = true;
         // ⭐ Заставляем перерисовать overlayCanvas (там рисуется меню)
         const sys = this.parent?.parentSystem ?? window.modularSystem;
-        if (sys) sys._cablesDirty = true;
+        if (sys) sys.renderer.invalidate('cables');
     }
 
     closeMenu() {
@@ -460,7 +460,7 @@ export class PartSelector extends BaseComponent {
         this.isPressed = false;
         this.hoveredItemIndex = -1;
         const sys = this.parent?.parentSystem ?? window.modularSystem;
-        if (sys) sys._cablesDirty = true;
+        if (sys) sys.renderer.invalidate('cables');
     }
 
     /**
