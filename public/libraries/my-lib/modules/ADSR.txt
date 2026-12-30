@@ -1,6 +1,8 @@
 ;@ map ENVtim ENVlev
 opcode ADSR, 0, kkkkkkkkk
-kA, kD, kS, kR, kKB, kIn1, kIn2, kOut1, kOut2 xin
+kA, kD, kS, kR, kKB, kIn2, kIn1, kOut1, kOut2 xin
+ain2 zar kIn2
+kin1 zkr kIn1
 
     ; --- mapping tables ---
     kA table kA, giENVtim
@@ -8,9 +10,6 @@ kA, kD, kS, kR, kKB, kIn1, kIn2, kOut1, kOut2 xin
     kS table kS, giENVlev
     kR table kR, giENVtim
     ; ----------------------
-
-ain2 zar kIn2
-kin1 zkr kIn1
 kTime init 0
 kTime0 init 0
 kEnv init 0

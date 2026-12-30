@@ -5,6 +5,7 @@ export const ADSRModule = {
     displayName: 'ADSR',
     category: 'env',
     status: 'passable',
+    
     gridHeight: 3,
     originalName: 'ADSR',
     tooltip: 'ADSR',
@@ -96,6 +97,7 @@ export const ADSRModule = {
                 "height": 10,
                 "text": "KB",
                 "initialState": false,
+                "mode": "toggle",
                 "csoundName": "KB"
         },
         {
