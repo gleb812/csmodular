@@ -1,6 +1,8 @@
 ;@ map FLTfrq CLA001
 opcode LPF18, 0, kkkkkkk
 kFreq, kQ, kDist, kMod, kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+kin2 zkr kIn2
 
     ; --- mapping tables ---
     kFreq table kFreq, giFLTfrq
@@ -8,9 +10,6 @@ kFreq, kQ, kDist, kMod, kIn1, kIn2, kOut1 xin
     kDist table kDist, giCLA001
     kMod table kMod, giCLA001
     ; ----------------------
-
-ain1 zar kIn1
-kin2 zkr kIn2
 
 ; --- module body ---
 ; Add your DSP code here
