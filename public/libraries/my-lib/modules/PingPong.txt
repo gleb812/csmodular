@@ -1,14 +1,13 @@
 ;@ map DLY_2s CLA000
 opcode PingPong, 0, kkkkkk
 krate, kfeed, klev, kIn1, kOut1, kOut2 xin
+ain1 zar kIn1
 
     ; --- mapping tables ---
     krate table krate, giDLY_2s
     kfeed table kfeed, giCLA000
     klev table klev, giCLA000
     ; ----------------------
-
-ain1 zar kIn1
 aout1 init 0
 aout2 init 0
 ; --- module body ---

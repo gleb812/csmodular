@@ -76,6 +76,30 @@ export const PingPongModule = {
                 "bandwidth": "dynamic",
                 "ConnectorName": "",
                 "ConnectorIndex": 0
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "7",
+                "x": 40,
+                "y": 24,
+                "text": "Rate",
+                "fontSize": 10
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "8",
+                "x": 95,
+                "y": 24,
+                "text": "Fdbk",
+                "fontSize": 10
+        },
+        {
+                "componentType": "TextLabel",
+                "id": "9",
+                "x": 155,
+                "y": 24,
+                "text": "Lev",
+                "fontSize": 10
         }
 ]
 };
