@@ -335,10 +335,14 @@ export class CsoundGenerator {
         if (!udoText) return [];
         const names = [];
         for (const line of udoText.split('\n')) {
-            const m = line.match(/;\s*@\s*map\s+(.+)$/);  // Захватываем ВСЁ после ;@ map
+            // ⭐ Захватываем ВСЁ после ;@ map до конца строки
+            const m = line.match(/;\s*@\s*map\s+(.+)$/);
             if (m) {
-                const lineNames = m[1].trim().split(/\s+/);  // Разбиваем по пробелам
-                lineNames.forEach(n => names.push(n));
+                // Разбиваем полученную строку по пробелам и добавляем каждое имя
+                const lineNames = m[1].trim().split(/\s+/);
+                lineNames.forEach(n => {
+                    if (n) names.push(n);
+                });
             }
         }
         return names;
@@ -375,28 +379,48 @@ export class CsoundGenerator {
 
     async _collectMappingFtgens() {
         const usedNames = new Set();
+        
+        console.log(`[MappingTables] Starting collection for ${this.modules.size} module(s)`);
+        
+        // 1. Для каждого модуля в патче — читаем его UDO-файл
         for (const moduleData of this.modules.values()) {
             const udoPath = moduleData.udoPath;
             if (!udoPath) continue;
+
             try {
                 const udoText = await this._loadUdoByPath(udoPath);
-                if (!udoText) continue;
+                if (!udoText) {
+                    console.warn(`[MappingTables] UDO not loaded: ${udoPath}`);
+                    continue;
+                }
+
                 const names = this._extractMappingTablesFromUdo(udoText);
-                names.forEach(n => usedNames.add(n));
+                if (names.length > 0) {
+                    console.log(`[MappingTables] Module ${moduleData.typeId} (${udoPath}) uses tables:`, names);
+                    names.forEach(n => usedNames.add(n));
+                }
             } catch (e) {
-                console.warn(`⚠️ Could not read UDO ${udoPath}:`, e);
+                console.warn(`[MappingTables] ⚠️ Could not read UDO ${udoPath}:`, e);
             }
         }
+        
         console.log('🔍 usedNames from UDO files:', [...usedNames]);
         
-        if (usedNames.size === 0) return '; no mapping tables in use';
+        if (usedNames.size === 0) {
+            console.log('[MappingTables] No mapping tables in use');
+            return '; no mapping tables in use';
+        }
         
+        // 2. Достаём сами таблицы
         const mappingTables = this.system?.mappingTables;
         if (!mappingTables || mappingTables.getCount() === 0) {
             console.warn('⚠️ MappingTables not loaded');
             return '; mapping tables not loaded';
         }
         
+        console.log(`[MappingTables] Available tables in value_maps.json: ${mappingTables.getCount()}`);
+        
+        // 3. Генерируем ftgen
         const lines = [];
         let tableNumber = 2000;
         const sortedNames = [...usedNames].sort();
@@ -404,13 +428,18 @@ export class CsoundGenerator {
         for (const name of sortedNames) {
             const values = mappingTables.get(name);
             if (!values || !Array.isArray(values) || values.length === 0) {
-                console.warn(`⚠️ Mapping table "${name}" empty or missing`);
+                console.warn(`⚠️ Mapping table "${name}" empty or missing in value_maps.json`);
                 continue;
             }
+            
             const valuesStr = values.join(', ');
             lines.push(`gi${name} ftgen ${tableNumber}, 0, ${values.length}, -2, ${valuesStr}`);
             console.log(`📊 ftgen ${tableNumber} ← "${name}" (${values.length} values)`);
             tableNumber++;
+        }
+        
+        if (lines.length === 0) {
+            console.warn('[MappingTables] No tables generated (all requested tables missing in value_maps.json)');
         }
         
         return lines.length > 0 ? lines.join('\n') : '; no mapping tables generated';

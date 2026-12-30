@@ -419,6 +419,19 @@ export class Knob extends BaseComponent {
                 requiresMapping: true,
                 help: 'Input jack for modulation. Signal scaled ×64 and added before table lookup. Table clamps to 0..127.',
             },
+            {
+                key: 'tableSelectorId',
+                label: 'Table Selector',
+                type: 'select',
+                optionsFrom: 'controllerComponents',
+                help: 'Component to switch between tables (toggle, knob, etc)'
+            },
+            {
+                key: 'tableSelectorTables',
+                label: 'Tables List',
+                type: 'table-list-select',
+                help: 'Comma-separated table names (e.g. "exp,lin,log")'
+            }
         ];
     }
 

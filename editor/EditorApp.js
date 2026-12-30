@@ -12,7 +12,6 @@ import {
 import { EditorPanel } from './EditorPanel.js';
 import { ModulePropertiesWindow } from './ModulePropertiesWindow.js';
 import { CodeViewerWindow } from './CodeViewerWindow.js';
-import { ComponentPropertiesWindow } from './ComponentPropertiesWindow.js';
 import { showNotification } from './ui/Toast.js';
 
 import { Knob } from '../src/components/Knob.js';
@@ -104,24 +103,7 @@ export class EditorApp {
 
         this.propertiesWindow = new ModulePropertiesWindow(this);
         this.codeViewerWindow = new CodeViewerWindow(this);
-        this.componentPropertiesWindow = new ComponentPropertiesWindow(this);
 
-        // ⚠️ Эти окна больше не отображаются, но их API (saveModule, _showMappingBrowser)
-        //    используется новыми панелями.
-        this.propertiesWindow.hide();
-        this.componentPropertiesWindow.hide();
-
-        // Убираем их DOM из body (если был добавлен)
-        if (this.propertiesWindow.windowElement?.parentNode) {
-            this.propertiesWindow.windowElement.parentNode.removeChild(
-                this.propertiesWindow.windowElement
-            );
-        }
-        if (this.componentPropertiesWindow.windowElement?.parentNode) {
-            this.componentPropertiesWindow.windowElement.parentNode.removeChild(
-                this.componentPropertiesWindow.windowElement
-            );
-        }
         // ⭐ Mapping tables (для редактора)
         this.mappingTables = new MappingTables();
         this.mappingTables.load();

@@ -384,6 +384,19 @@ export class ButtonText extends BaseComponent {
                 label: 'Default (ON)',
                 type: 'checkbox',
             },
+            {
+                key: 'tableSelectorId',
+                label: 'Table Selector',
+                type: 'select',
+                optionsFrom: 'controllerComponents',
+                help: 'Component to switch between tables (toggle, knob, etc)'
+            },
+            {
+                key: 'tableSelectorTables',
+                label: 'Tables List',
+                type: 'table-list-select',
+                help: 'Comma-separated table names (e.g. "exp,lin,log")'
+            }
         ];
     }
 }

@@ -244,6 +244,19 @@ export class ButtonFlat extends BaseComponent {
                     comp.selectedIndex = (v === 1) ? 1 : 0;
                 },
             },
+            {
+                key: 'tableSelectorId',
+                label: 'Table Selector',
+                type: 'select',
+                optionsFrom: 'controllerComponents',
+                help: 'Component to switch between tables (toggle, knob, etc)'
+            },
+            {
+                key: 'tableSelectorTables',
+                label: 'Tables List',
+                type: 'table-list-select',
+                help: 'Comma-separated table names (e.g. "exp,lin,log")'
+            }
         ];
     }
 }

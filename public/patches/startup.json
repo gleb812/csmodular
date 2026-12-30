@@ -5,7 +5,7 @@
       "name": "Outs2",
       "library": "my-lib",
       "id": 1,
-      "type": "Outs2",
+      "type": 0,
       "parameters": "[0,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -18,7 +18,7 @@
       "name": "MultiSaw",
       "library": "my-lib",
       "id": 2,
-      "type": "MultiSaw",
+      "type": 0,
       "parameters": "[0,0,64,0,64,0,64]",
       "modes": [],
       "area": "VOICE",
@@ -31,7 +31,7 @@
       "name": "ADSR",
       "library": "my-lib",
       "id": 3,
-      "type": "ADSR",
+      "type": 0,
       "parameters": "[0,0,0,0,1.42875,64,64,31.138749999999973,0]",
       "modes": [],
       "area": "VOICE",
@@ -44,7 +44,7 @@
       "name": "ADSR",
       "library": "my-lib",
       "id": 4,
-      "type": "ADSR",
+      "type": 0,
       "parameters": "[0,0,0,0,0,64,64,37.80624999999998,0]",
       "modes": [],
       "area": "VOICE",
@@ -54,23 +54,10 @@
       "midiMappings": []
     },
     {
-      "name": "TouchMe",
-      "library": "my-lib",
-      "id": 5,
-      "type": "TouchMe",
-      "parameters": "[0,0]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 5,
-      "vpos": 26,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
       "name": "FdbkDel",
       "library": "my-lib",
       "id": 6,
-      "type": "FdbkDel",
+      "type": 0,
       "parameters": "[0,0,0,26.852499999999978,107.33874999999993,64]",
       "modes": [],
       "area": "VOICE",
@@ -83,7 +70,7 @@
       "name": "FdbkDel",
       "library": "my-lib",
       "id": 7,
-      "type": "FdbkDel",
+      "type": 0,
       "parameters": "[0,0,0,34.47249999999999,100.67124999999992,64]",
       "modes": [],
       "area": "VOICE",
@@ -96,7 +83,7 @@
       "name": "MixFour",
       "library": "my-lib",
       "id": 8,
-      "type": "MixFour",
+      "type": 0,
       "parameters": "[]",
       "modes": [],
       "area": "VOICE",
@@ -109,12 +96,25 @@
       "name": "MixFour",
       "library": "my-lib",
       "id": 9,
-      "type": "MixFour",
+      "type": 0,
       "parameters": "[]",
       "modes": [],
       "area": "VOICE",
       "hpos": 35,
       "vpos": 19,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "TouchMe2",
+      "library": "my-lib",
+      "id": 10,
+      "type": 0,
+      "parameters": "[0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 8,
+      "vpos": 26,
       "customColor": null,
       "midiMappings": []
     }
@@ -158,42 +158,6 @@
     },
     {
       "from": {
-        "module": "TouchMe",
-        "id": 5,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "ADSR",
-        "id": 3,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "TouchMe",
-        "id": 5,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "ADSR",
-        "id": 4,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
         "module": "ADSR",
         "id": 3,
         "jack": 0,
@@ -332,6 +296,42 @@
         "pin": "in"
       },
       "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "TouchMe2",
+        "id": 10,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "ADSR",
+        "id": 4,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "TouchMe2",
+        "id": 10,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "ADSR",
+        "id": 3,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
       "customColor": null,
       "type": "out-in",
       "area": "VOICE"
@@ -440,6 +440,19 @@
       "snap": false,
       "size": 4
     }
+  },
+  "wavetables": {
+    "ftsize": 4096,
+    "tables": [
+      {
+        "num": 1000,
+        "gen": 10,
+        "params": [
+          1
+        ],
+        "size": 0
+      }
+    ]
   },
   "textpad": ""
 }

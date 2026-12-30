@@ -828,10 +828,23 @@ export class CodeViewerWindow {
             console.log('[CodeGen] param', comp.id,
                         '| mapping =', comp.mappingTable,
                         '| modSource =', comp.modulationSourceId,
-                        '| modSource type =', typeof comp.modulationSourceId);
+                        '| tableSelectorId =', comp.tableSelectorId,
+                        '| tableSelectorTables =', comp.tableSelectorTables);
+            
             if (comp.mappingTable && !seenMappings.has(comp.mappingTable)) {
                 seenMappings.add(comp.mappingTable);
                 uniqueMappings.push(comp.mappingTable);
+            }
+            
+            // ⭐ Таблицы из selector
+            if (comp.tableSelectorTables) {
+                const tables = comp.tableSelectorTables.split(',').map(t => t.trim()).filter(t => t);
+                for (const t of tables) {
+                    if (!seenMappings.has(t)) {
+                        seenMappings.add(t);
+                        uniqueMappings.push(t);
+                    }
+                }
             }
         });
 
@@ -851,36 +864,77 @@ export class CodeViewerWindow {
         for (const inp of audioInputs)   code += `a${inp.varName} zar ${inp.param}\n`;
         for (const inp of controlInputs) code += `k${inp.varName} zkr ${inp.param}\n`;
 
-        // ⭐ 2. Mapping-таблицы (модуляция + table lookup)
+        // ⭐ 2. Mapping-таблицы (модуляция + table lookup + table selector)
         const mappingLines = [];
         paramComponents.forEach(({ comp, paramName }) => {
-            if (!comp.mappingTable) return;
-
+            // Определяем, какая таблица используется
+            const hasSelector = comp.tableSelectorId && comp.tableSelectorTables;
+            const tables = hasSelector 
+                ? comp.tableSelectorTables.split(',').map(t => t.trim()).filter(t => t)
+                : (comp.mappingTable ? [comp.mappingTable] : []);
+            
+            if (tables.length === 0) return;
+            
             // Модуляция: control-вход ×64 → прибавить к параметру ДО table lookup
             if (comp.modulationSourceId != null && comp.modulationSourceId !== '') {
                 const srcId = String(comp.modulationSourceId);
                 const modInputComp = components.find(c => String(c.id) === srcId);
-
-                if (!modInputComp) {
-                    console.warn(`[CodeGen] mod source id=${srcId} not found (component "${comp.id}")`);
-                } else if (getTypeOf(modInputComp) !== 'Input') {
-                    console.warn(`[CodeGen] mod source id=${srcId} is ${getTypeOf(modInputComp)}, not Input`);
-                } else {
-                    // ⭐ Fallback на audioInputs — если в dropdown попал audio-Input
+                if (modInputComp && getTypeOf(modInputComp) === 'Input') {
                     const modEntry =
                         controlInputs.find(inp => inp.comp === modInputComp) ||
                         audioInputs.find(inp => inp.comp === modInputComp);
-
-                    if (!modEntry) {
-                        console.warn(`[CodeGen] mod source id=${srcId} is Input but not in controlInputs/audioInputs`);
-                    } else {
+                    if (modEntry) {
                         mappingLines.push(`    ${paramName} += k${modEntry.varName} * 64`);
                     }
                 }
             }
-
-            // Table lookup (сама таблица клампит индекс к 0..127)
-            mappingLines.push(`    ${paramName} table ${paramName}, gi${comp.mappingTable}`);
+            
+            // ⭐ Table Selector: переключение таблиц через if/elseif
+            if (hasSelector && tables.length > 1) {
+                const srcId = String(comp.tableSelectorId);
+                const selectorComp = components.find(c => String(c.id) === srcId);
+                
+                if (selectorComp) {
+                    // Ищем переменную селектора
+                    let selectorVar = null;
+                    
+                    // Если селектор - это Input
+                    if (getTypeOf(selectorComp) === 'Input') {
+                        const selectorEntry =
+                            controlInputs.find(inp => inp.comp === selectorComp) ||
+                            audioInputs.find(inp => inp.comp === selectorComp);
+                        if (selectorEntry) {
+                            selectorVar = `k${selectorEntry.varName}`;
+                        }
+                    } else {
+                        // Если селектор - это контроллер (Knob, Button и т.д.)
+                        const selectorParamName = getCsoundParamName(selectorComp);
+                        selectorVar = `k${selectorParamName}`;
+                    }
+                    
+                    if (selectorVar) {
+                        mappingLines.push(`    ; Table selector (${tables.length} tables)`);
+                        
+                        // ⭐ НОВАЯ ЛОГИКА: точное сравнение == i
+                        for (let i = 0; i < tables.length; i++) {
+                            if (i === tables.length - 1) {
+                                // Последняя таблица — else
+                                mappingLines.push(`    else`);
+                            } else {
+                                // Все остальные — if/elseif с точным сравнением
+                                const condition = i === 0 ? 'if' : 'elseif';
+                                mappingLines.push(`    ${condition} ${selectorVar} == ${i} then`);
+                            }
+                            mappingLines.push(`        ${paramName} table ${paramName}, gi${tables[i]}`);
+                        }
+                        mappingLines.push(`    endif`);
+                        return; // не добавляем обычный table lookup
+                    }
+                }
+            }
+            
+            // Обычный table lookup (одна таблица или selector не настроен)
+            mappingLines.push(`    ${paramName} table ${paramName}, gi${tables[0]}`);
         });
 
         if (mappingLines.length > 0) {

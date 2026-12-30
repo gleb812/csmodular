@@ -191,6 +191,11 @@ export class ComponentPropertiesWindow {
     // ⭐ Создать поле для свойства
 
     _createField(comp, propDef) {
+        console.log('═══════════════════════════════════════');
+        console.log('[Properties] _createField called');
+        console.log('[Properties] propDef:', propDef);
+        console.log('[Properties] propDef.type:', propDef.type);
+        console.log('[Properties] propDef.optionsFrom:', propDef.optionsFrom);
         const wrapper = document.createElement('div');
         wrapper.style.cssText = 'margin-bottom: 12px;';
         
@@ -209,6 +214,8 @@ export class ComponentPropertiesWindow {
         let inputEl = null;
         
         if (propDef.type === 'select') {
+            console.log('[Properties] 📋 Creating SELECT field');
+            console.log('[Properties] Calling _getOptionsFor...');
             inputEl = document.createElement('select');
             inputEl.style.cssText = `
                 width: 100%; 
@@ -223,6 +230,8 @@ export class ComponentPropertiesWindow {
             
             // ⭐ Опции
             const options = this._getOptionsFor(propDef);
+            console.log('[Properties] 📦 Got options:', options);
+            console.log('[Properties] Options count:', options.length);
             
             options.forEach(opt => {
                 const optionEl = document.createElement('option');
@@ -356,6 +365,59 @@ export class ComponentPropertiesWindow {
             // Заглушка для общего механизма
             inputEl._valueDisplay = valueDisplay;
 
+        } else if (propDef.type === 'table-list-select') {
+            console.log('[Properties] 📋 Creating TABLE-LIST-SELECT field');
+            // ⭐ НОВОЕ: Браузер для выбора нескольких таблиц
+            inputEl = document.createElement('div');
+            inputEl.style.cssText = `
+                display: flex;
+                gap: 4px;
+                width: 100%;
+            `;
+            
+            const currentValue = comp[propDef.key] || '';
+            const valueDisplay = document.createElement('div');
+            valueDisplay.style.cssText = `
+                flex: 1;
+                padding: 4px 8px;
+                background: #1a1a1a;
+                border: 1px solid #444;
+                border-radius: 3px;
+                color: ${currentValue ? '#0af' : '#666'};
+                font-size: 11px;
+                box-sizing: border-box;
+                cursor: pointer;
+                font-family: monospace;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            `;
+            valueDisplay.textContent = currentValue || '— None —';
+            
+            const browseBtn = document.createElement('button');
+            browseBtn.textContent = '🔍';
+            browseBtn.title = 'Browse tables (multi-select)';
+            browseBtn.style.cssText = `
+                padding: 4px 8px;
+                background: #2a2a2a;
+                border: 1px solid #0af;
+                color: #0af;
+                border-radius: 3px;
+                cursor: pointer;
+                font-size: 12px;
+            `;
+            
+            const openBrowser = () => {
+                this._showMappingBrowser(comp, propDef, valueDisplay, { multiSelect: true });
+            };
+            
+            valueDisplay.onclick = openBrowser;
+            browseBtn.onclick = openBrowser;
+            
+            inputEl.appendChild(valueDisplay);
+            inputEl.appendChild(browseBtn);
+            inputEl._valueDisplay = valueDisplay;
+
         } else if (propDef.type === 'checkbox') {
             // ⭐ Чекбокс
             inputEl = document.createElement('input');
@@ -373,8 +435,6 @@ export class ComponentPropertiesWindow {
                 console.log(`🔧 ${propDef.key} = ${inputEl.checked}`);
             };
         }
-        
-        // ⭐ Другие типы — позже (checkbox, color, ...)
         
         if (inputEl) {
             wrapper.appendChild(inputEl);
@@ -396,8 +456,10 @@ export class ComponentPropertiesWindow {
         return wrapper;
     }
 
-
-    _showMappingBrowser(comp, propDef, valueDisplay) {
+    // ⭐ Обновляем _showMappingBrowser - добавляем параметр multiSelect
+    _showMappingBrowser(comp, propDef, valueDisplay, options = {}) {
+        const multiSelect = options.multiSelect || false;
+        
         // Ищем mappingTables
         const tables = this.app.mappingTables 
                     || this.app.system?.mappingTables 
@@ -409,7 +471,16 @@ export class ComponentPropertiesWindow {
         }
         
         const allNames = tables.getAllNames();
-        let filteredNames = allNames;
+        
+        // Для мультивыбора - парсим текущий выбор из строки через запятую
+        const currentSelection = multiSelect 
+            ? new Set(
+                (comp[propDef.key] || '')
+                    .split(',')
+                    .map(s => s.trim())
+                    .filter(s => s)
+              )
+            : new Set();
         
         // ⭐ Создаём модальное окно
         const overlay = document.createElement('div');
@@ -430,8 +501,8 @@ export class ComponentPropertiesWindow {
             border: 1px solid #0af;
             border-radius: 8px;
             padding: 16px;
-            width: 400px;
-            max-height: 500px;
+            width: ${multiSelect ? '450px' : '400px'};
+            max-height: ${multiSelect ? '600px' : '500px'};
             display: flex;
             flex-direction: column;
             box-shadow: 0 8px 40px rgba(0, 0, 0, 0.8);
@@ -449,7 +520,7 @@ export class ComponentPropertiesWindow {
         `;
         header.innerHTML = `
             <span style="color: #0af; font-weight: bold; font-size: 13px;">
-                🔍 Browse Mapping Tables
+                🔍 ${multiSelect ? 'Select Tables (multi-select)' : 'Browse Mapping Tables'}
             </span>
             <button id="close-browser-btn" style="
                 background: transparent;
@@ -483,42 +554,42 @@ export class ComponentPropertiesWindow {
         list.style.cssText = `
             flex: 1;
             overflow-y: auto;
-            min-height: 200px;
+            min-height: ${multiSelect ? '250px' : '200px'};
             background: #0a0a0a;
             border: 1px solid #333;
             border-radius: 4px;
+            ${multiSelect ? 'padding: 8px;' : ''}
         `;
         
         // Функция отрисовки списка
         const renderList = (names) => {
             list.innerHTML = '';
             
-            // ⭐ Кнопка "None"
-            const noneItem = document.createElement('div');
-            noneItem.textContent = '— None —';
-            noneItem.style.cssText = `
-                padding: 6px 12px;
-                cursor: pointer;
-                font-size: 11px;
-                color: #666;
-                border-bottom: 1px solid #222;
-                font-style: italic;
-            `;
-            noneItem.onmouseenter = () => noneItem.style.background = '#1a1a1a';
-            noneItem.onmouseleave = () => noneItem.style.background = 'transparent';
-            noneItem.onclick = () => {
-                comp[propDef.key] = null;
-                valueDisplay.textContent = '— None —';
-                valueDisplay.style.color = '#666';
-                
-                // ⭐ Обновляем код
-                if (this.app.codeViewerWindow) {
-                    this.app.codeViewerWindow.updateCode();
-                }
-                
-                overlay.remove();
-            };
-            list.appendChild(noneItem);
+            if (!multiSelect) {
+                // ⭐ Одиночный выбор: кнопка "None" + список
+                const noneItem = document.createElement('div');
+                noneItem.textContent = '— None —';
+                noneItem.style.cssText = `
+                    padding: 6px 12px;
+                    cursor: pointer;
+                    font-size: 11px;
+                    color: #666;
+                    border-bottom: 1px solid #222;
+                    font-style: italic;
+                `;
+                noneItem.onmouseenter = () => noneItem.style.background = '#1a1a1a';
+                noneItem.onmouseleave = () => noneItem.style.background = 'transparent';
+                noneItem.onclick = () => {
+                    comp[propDef.key] = null;
+                    valueDisplay.textContent = '— None —';
+                    valueDisplay.style.color = '#666';
+                    if (this.app.codeViewerWindow) {
+                        this.app.codeViewerWindow.updateCode();
+                    }
+                    overlay.remove();
+                };
+                list.appendChild(noneItem);
+            }
             
             if (names.length === 0) {
                 const empty = document.createElement('div');
@@ -537,31 +608,80 @@ export class ComponentPropertiesWindow {
             }
             
             names.forEach(name => {
-                const item = document.createElement('div');
-                item.textContent = name;
-                item.style.cssText = `
-                    padding: 6px 12px;
-                    cursor: pointer;
-                    font-size: 11px;
-                    color: #ccc;
-                    font-family: monospace;
-                    border-bottom: 1px solid #1a1a1a;
-                `;
-                item.onmouseenter = () => item.style.background = '#1a1a1a';
-                item.onmouseleave = () => item.style.background = 'transparent';
-                item.onclick = () => {
-                    comp[propDef.key] = name;
-                    valueDisplay.textContent = name;
-                    valueDisplay.style.color = '#0af';
+                if (multiSelect) {
+                    // ⭐ Множественный выбор: чекбоксы
+                    const item = document.createElement('div');
+                    item.style.cssText = `
+                        display: flex;
+                        align-items: center;
+                        padding: 6px 8px;
+                        cursor: pointer;
+                        font-size: 11px;
+                        color: #ccc;
+                        font-family: monospace;
+                        border-bottom: 1px solid #1a1a1a;
+                    `;
                     
-                    // ⭐ Обновляем код
-                    if (this.app.codeViewerWindow) {
-                        this.app.codeViewerWindow.updateCode();
-                    }
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = currentSelection.has(name);
+                    checkbox.style.cssText = `
+                        margin-right: 8px;
+                        cursor: pointer;
+                        accent-color: #0af;
+                    `;
                     
-                    overlay.remove();
-                };
-                list.appendChild(item);
+                    const label = document.createElement('span');
+                    label.textContent = name;
+                    label.style.flex = '1';
+                    
+                    checkbox.onchange = () => {
+                        if (checkbox.checked) {
+                            currentSelection.add(name);
+                        } else {
+                            currentSelection.delete(name);
+                        }
+                    };
+                    
+                    item.onmouseenter = () => item.style.background = '#1a1a1a';
+                    item.onmouseleave = () => item.style.background = 'transparent';
+                    
+                    item.onclick = (e) => {
+                        if (e.target !== checkbox) {
+                            checkbox.checked = !checkbox.checked;
+                            checkbox.onchange();
+                        }
+                    };
+                    
+                    item.appendChild(checkbox);
+                    item.appendChild(label);
+                    list.appendChild(item);
+                    
+                } else {
+                    // ⭐ Одиночный выбор: обычный клик
+                    const item = document.createElement('div');
+                    item.textContent = name;
+                    item.style.cssText = `
+                        padding: 6px 12px;
+                        cursor: pointer;
+                        font-size: 11px;
+                        color: #ccc;
+                        font-family: monospace;
+                        border-bottom: 1px solid #1a1a1a;
+                    `;
+                    item.onmouseenter = () => item.style.background = '#1a1a1a';
+                    item.onmouseleave = () => item.style.background = 'transparent';
+                    item.onclick = () => {
+                        comp[propDef.key] = name;
+                        valueDisplay.textContent = name;
+                        valueDisplay.style.color = '#0af';
+                        if (this.app.codeViewerWindow) {
+                            this.app.codeViewerWindow.updateCode();
+                        }
+                        overlay.remove();
+                    };
+                    list.appendChild(item);
+                }
             });
         };
         
@@ -571,25 +691,73 @@ export class ComponentPropertiesWindow {
         // ⭐ Поиск: с 2 символов
         searchInput.oninput = () => {
             const term = searchInput.value.trim();
-            
             if (term.length === 0) {
-                filteredNames = allNames;
                 renderList(allNames);
                 return;
             }
-            
             if (term.length < 2) {
-                // Не ищем, показываем подсказку
                 renderList([]);
                 return;
             }
-            
             const lower = term.toLowerCase();
-            filteredNames = allNames.filter(n => 
-                n.toLowerCase().includes(lower)
-            );
-            renderList(filteredNames);
+            const filtered = allNames.filter(n => n.toLowerCase().includes(lower));
+            renderList(filtered);
         };
+        
+        // Для мультивыбора - добавляем кнопки действий
+        if (multiSelect) {
+            const actions = document.createElement('div');
+            actions.style.cssText = `
+                display: flex;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 12px;
+            `;
+            
+            const clearBtn = document.createElement('button');
+            clearBtn.textContent = 'Clear All';
+            clearBtn.style.cssText = `
+                padding: 6px 12px;
+                background: #2a2a2a;
+                border: 1px solid #666;
+                color: #aaa;
+                border-radius: 3px;
+                cursor: pointer;
+                font-size: 11px;
+            `;
+            clearBtn.onclick = () => {
+                currentSelection.clear();
+                list.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+            };
+            
+            const applyBtn = document.createElement('button');
+            applyBtn.textContent = 'Apply';
+            applyBtn.style.cssText = `
+                padding: 6px 16px;
+                background: #0af;
+                border: 1px solid #0af;
+                color: #000;
+                border-radius: 3px;
+                cursor: pointer;
+                font-size: 11px;
+                font-weight: bold;
+            `;
+            applyBtn.onclick = () => {
+                const selected = Array.from(currentSelection);
+                comp[propDef.key] = selected.length > 0 ? selected.join(',') : '';
+                valueDisplay.textContent = selected.length > 0 ? selected.join(', ') : '— None —';
+                valueDisplay.style.color = selected.length > 0 ? '#0af' : '#666';
+                
+                if (this.app.codeViewerWindow) {
+                    this.app.codeViewerWindow.updateCode();
+                }
+                overlay.remove();
+            };
+            
+            actions.appendChild(clearBtn);
+            actions.appendChild(applyBtn);
+            dialog.appendChild(actions);
+        }
         
         // Собираем
         dialog.appendChild(header);
@@ -617,26 +785,30 @@ export class ComponentPropertiesWindow {
         document.addEventListener('keydown', onKeydown);
     }
 
-
+// editor/ComponentPropertiesWindow.js
 
     // ⭐ Получить список опций для select
     _getOptionsFor(propDef) {
+        console.log('═══════════════════════════════════════');
+        console.log('[Properties] _getOptionsFor called');
+        console.log('[Properties] optionsFrom:', propDef.optionsFrom);
+        console.log('[Properties] this.app:', this.app);
+        console.log('[Properties] this.app.components:', this.app.components);
+        console.log('[Properties] this.app.components?.length:', this.app.components?.length);
+        
         if (propDef.optionsFrom === 'ioComponents') {
             // ⭐ Все Input/Output модуля
             const module = this.app.module;
             if (!module || !this.app.components) return [];
-            
             const ioComps = this.app.components
                 .filter(c => !c._isNewDragging)
                 .filter(c => {
                     const type = c.constructor.name;
                     return type === 'Input' || type === 'Output';
                 });
-            
             const options = [
                 { value: '', label: '— None —' }
             ];
-            
             ioComps.forEach(c => {
                 const type = c.constructor.name;
                 const label = c.label || c.ConnectorName || (type === 'Input' ? 'In' : 'Out');
@@ -646,6 +818,76 @@ export class ComponentPropertiesWindow {
                     label: `${type} ${label} (${jackType}) [id=${c.id}]`,
                 });
             });
+            return options;
+        }
+        
+        // ⭐ НОВОЕ: Все контроллеры (для Table Selector)
+        if (propDef.optionsFrom === 'controllerComponents') {
+            console.log('[TableSelector] ═══ START ═══');
+            console.log('[TableSelector] this.app:', this.app);
+            console.log('[TableSelector] this.app.components:', this.app.components);
+            console.log('[TableSelector] this.app.components?.length:', this.app.components?.length);
+            
+            if (!this.app || !this.app.components) {
+                console.warn('[TableSelector] ❌ this.app or this.app.components is null/undefined');
+                return [{ value: '', label: '— None —' }];
+            }
+            
+            // ⭐ Выводим ВСЕ компоненты для отладки
+            console.log('[TableSelector] 📋 ALL COMPONENTS:');
+            this.app.components.forEach((c, idx) => {
+                console.log(`  [${idx}]`, {
+                    id: c.id,
+                    constructorName: c.constructor?.name,
+                    _isNewDragging: c._isNewDragging,
+                    label: c.label,
+                    type: c.type,
+                    _jackType: c._jackType
+                });
+            });
+            
+            // Компоненты, которые могут быть контроллерами
+            const controllerTypes = [
+                'Knob', 'Slider', 'ButtonIncDec', 'ButtonFlat', 
+                'ButtonRadio', 'ButtonText', 'Toggle', 'PartSelector', 'TextEdit'
+            ];
+            
+            console.log('[TableSelector] 🔍 Filtering by controllerTypes:', controllerTypes);
+            
+            // ⭐ Убираем фильтр по _isNewDragging для отладки
+            const allComponents = this.app.components;
+            
+            const controllers = allComponents
+                .filter(c => {
+                    const type = c.constructor?.name;
+                    const isController = controllerTypes.includes(type);
+                    console.log(`[TableSelector] Component ${c.id} (${type}): isController=${isController}, _isNewDragging=${c._isNewDragging}`);
+                    return isController && !c._isNewDragging;
+                });
+            
+            console.log('[TableSelector] ✅ Found controllers:', controllers.length);
+            console.log('[TableSelector] Controllers:', controllers.map(c => ({
+                id: c.id,
+                type: c.constructor?.name,
+                label: c.label
+            })));
+            
+            const options = [
+                { value: '', label: '— None —' }
+            ];
+            
+            controllers.forEach(c => {
+                const type = c.constructor?.name;
+                const label = c.label || c.ConnectorName || c.text || type;
+                console.log(`[TableSelector] ➕ Adding: ${type} ${label} [id=${c.id}]`);
+                options.push({
+                    value: String(c.id),
+                    label: `${type} ${label} [id=${c.id}]`,
+                });
+            });
+            
+            console.log('[TableSelector] 📦 Final options:', options);
+            console.log('[TableSelector] ═══ END ═══');
             
             return options;
         }
@@ -653,7 +895,7 @@ export class ComponentPropertiesWindow {
         if (propDef.options) {
             return propDef.options;
         }
-
+        
         if (propDef.optionsFrom === 'mappingTables') {
             // ⭐ Ищем mappingTables в порядке приоритета:
             // 1. app.mappingTables (редактор)
@@ -662,29 +904,26 @@ export class ComponentPropertiesWindow {
             const tables = this.app.mappingTables 
                         || this.app.system?.mappingTables 
                         || window.modularSystem?.mappingTables;
-            
             if (!tables) {
                 console.warn('⚠️ MappingTables not found in ComponentPropertiesWindow');
                 return [{ value: '', label: '— No mapping tables loaded —' }];
             }
-            
             if (tables.getCount() === 0) {
                 // Таблицы ещё загружаются
                 return [{ value: '', label: '— Loading... —' }];
             }
-            
             const names = tables.getAllNames();
             console.log(`📋 Mapping tables dropdown: ${names.length} options`);
-            
             return [
                 { value: '', label: '— None —' },
                 ...names.map(n => ({ value: n, label: n })),
             ];
         }
-
+        
         return [];
     }
-    
+
+
     // ⭐ Обновить, если текущий компонент изменился
     refresh() {
         if (this.isVisible && this.currentComponent) {
