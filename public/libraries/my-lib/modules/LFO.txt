@@ -1,0 +1,46 @@
+;@ map LFOlow LFOsnc
+opcode LFO, 0, kkkkkk
+kParam2, kParam5, kUni, kSync, kIn1, kOut1 xin
+kin1 zkr kIn1
+
+    ; --- mapping tables ---
+    kParam2 += kin1 * 64
+    ; Table selector (2 tables)
+    if kSync == 0 then
+        kParam2 table kParam2, giLFOlow
+    else
+        kParam2 table kParam2, giLFOsnc
+    endif
+    ; ----------------------
+if kSync != 1 goto NoSync
+kParam2 *= gkBPM / 60 
+NoSync:
+
+kout1 init 0
+if changed(kParam5) == 1 then
+    reinit REINIT
+endif
+
+REINIT:
+itype = i(kParam5) 
+kout lfo 1, kParam2, itype
+
+if kUni == 1 then
+if kParam5 < 3 then
+kout += 1
+kout *= 0.5
+endif
+goto Over
+endif
+
+if kUni == 0 then
+if kParam5 > 2 then
+kout *= 2
+kout -= 1
+endif
+endif
+
+Over:
+kout1 = kout
+zkw kout1, kOut1
+endop

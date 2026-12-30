@@ -67,6 +67,12 @@
       "status": "stable"
     },
     {
+      "name": "LFO",
+      "displayName": "LFO",
+      "category": "lfo",
+      "status": "passable"
+    },
+    {
       "name": "LFO2",
       "displayName": "LFO2",
       "category": "lfo",
@@ -107,6 +113,12 @@
       "displayName": "Multiply",
       "category": "math",
       "status": "stable"
+    },
+    {
+      "name": "MultiSaw",
+      "displayName": "MultiSaw",
+      "category": "osc",
+      "status": "passable"
     },
     {
       "name": "MultiSaw2",
