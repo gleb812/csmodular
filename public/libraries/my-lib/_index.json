@@ -31,6 +31,18 @@
       "status": "passable"
     },
     {
+      "name": "Downsamp",
+      "displayName": "Downsamp",
+      "category": "fx",
+      "status": "passable"
+    },
+    {
+      "name": "Dust",
+      "displayName": "Dust",
+      "category": "osc",
+      "status": "stable"
+    },
+    {
       "name": "FdbkDel",
       "displayName": "FdbkDel",
       "category": "fx",

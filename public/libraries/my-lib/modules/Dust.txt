@@ -1,0 +1,24 @@
+;@ map CLA001
+opcode Dust, 0, kkkkkk
+kParam1, kParam2, kParam8, kIn1, kIn2, kOut1 xin
+kin1 zkr kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kParam1 += kin1 * 64
+    kParam1 table kParam1, giCLA001
+    kParam2 += kin2 * 64
+    kParam2 table kParam2, giCLA001
+    ; ----------------------
+kParam2 *= 1000
+
+if kParam8 == 1 goto Over
+aout1 dust kParam1, kParam2
+kgoto Next
+Over:
+aout1 dust2 kParam1, kParam2
+Next:
+; --- module body ---
+; Add your DSP code here
+zaw aout1, kOut1
+endop

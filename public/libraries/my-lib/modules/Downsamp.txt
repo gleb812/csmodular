@@ -1,0 +1,18 @@
+;@ map CLA001
+opcode Downsamp, 0, kkkk
+kParam1, kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kParam1 += kin2 * 64
+    kParam1 table kParam1, giCLA001
+    ; ----------------------
+ain = ain1
+kParam1 *= 11
+kParam1 += 1
+aout1 fold ain, kParam1
+; --- module body ---
+; Add your DSP code here
+zaw aout1, kOut1
+endop
