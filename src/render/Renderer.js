@@ -323,15 +323,23 @@ export class Renderer {
     drawModuleSelections() {
         const ctx = this.overlayCtx;
         if (!ctx) return;
+        
         ctx.save();
         ctx.translate(this.system.offsetX, this.system.offsetY);
         ctx.scale(this.system.scale, this.system.scale);
-        this.system.components.forEach((panel) => {
-            if (panel.isSelected && panel.pixelX !== null && panel.pixelY !== null) {
+        
+        // Рисуем рамки вокруг всех выбранных модулей
+        for (const panel of this.system.selectedModules) {
+            if (panel.pixelX !== null && panel.pixelY !== null) {
                 ctx.fillStyle = 'rgba(0, 170, 255, 0.1)';
                 ctx.fillRect(panel.pixelX - 5, panel.pixelY - 5, panel.width + 10, panel.height + 10);
+                
+                ctx.strokeStyle = 'rgba(0, 170, 255, 0.8)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(panel.pixelX - 5, panel.pixelY - 5, panel.width + 10, panel.height + 10);
             }
-        });
+        }
+        
         ctx.restore();
     }
 
@@ -456,6 +464,34 @@ export class Renderer {
             if (this.system.selectedModule) this.drawModuleSelections();
             this._renderCables();
             this._cablesDirty = false;
+        }
+
+        // === MARQUEE ===
+        if (this.system.marquee && this.system.marquee.active) {
+            const ctx = this.overlayCtx;
+            if (ctx) {
+                const { startX, startY, endX, endY } = this.system.marquee;
+                
+                // Конвертируем мировые координаты в экранные
+                const screenStartX = startX * this.system.scale + this.system.offsetX;
+                const screenStartY = startY * this.system.scale + this.system.offsetY;
+                const screenEndX = endX * this.system.scale + this.system.offsetX;
+                const screenEndY = endY * this.system.scale + this.system.offsetY;
+                
+                const x = Math.min(screenStartX, screenEndX);
+                const y = Math.min(screenStartY, screenEndY);
+                const w = Math.abs(screenEndX - screenStartX);
+                const h = Math.abs(screenEndY - screenStartY);
+                
+                ctx.fillStyle = 'rgba(0, 170, 255, 0.15)';
+                ctx.fillRect(x, y, w, h);
+                
+                ctx.strokeStyle = 'rgba(0, 170, 255, 0.8)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([5, 5]);
+                ctx.strokeRect(x, y, w, h);
+                ctx.setLineDash([]);
+            }
         }
 
         this._renderDynamic();

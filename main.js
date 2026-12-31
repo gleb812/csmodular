@@ -190,7 +190,9 @@ class ModularSystem {
       this.moduleFactory = new ModuleFactory();
       this.moduleFactory.parentSystem = this;
       this.patchLoader = new PatchLoader(this);
-      this.selectedModule = null;
+      this.selectedModules = new Set();
+      this.marquee = null; // { startX, startY, endX, endY }
+      this.clipboard = null; // { modules: [...], cables: [...] }
       this.selectedSticker = null;
       this.stickers = [];
       window.modularSystemInstance = this;
@@ -677,105 +679,414 @@ class ModularSystem {
   }
 
   setupKeyboardListeners() {
-    document.addEventListener('keydown', (e) => {
-      // Только если не в поле ввода
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-        return;
+      document.addEventListener('keydown', (e) => {
+          // Только если не в поле ввода
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+              return;
+          }
+          
+          switch (e.key) {
+              case 'Delete':
+              case 'Del':
+                  if (this.locked) {
+                      this.showNotification?.('🔒 Patch is locked');
+                      return;
+                  }
+                  if (this.selectedSticker) {
+                      this.removeSticker(this.selectedSticker);
+                  } else if (this.selectedModules.size > 0) {
+                      this.deleteSelectedModules();
+                  }
+                  break;
+              
+              case 'Escape':
+                  this.deselectAllModules();
+                  this.deselectSticker();
+                  break;
+              
+              case 'c':
+              case 'C':
+              case 'с':
+              case 'С':
+                  if (e.ctrlKey || e.metaKey) {
+                      e.preventDefault();
+                      this.copySelectedModules();
+                  }
+                  break;
+              
+              case 'x':
+              case 'X':
+              case 'ч':
+              case 'Ч':
+                  if (e.ctrlKey || e.metaKey) {
+                      e.preventDefault();
+                      if (this.locked) {
+                          this.showNotification?.('🔒 Patch is locked');
+                          return;
+                      }
+                      this.cutSelectedModules();
+                  }
+                  break;
+              
+              case 'v':
+              case 'V':
+              case 'м':
+              case 'М':
+                  if (e.ctrlKey || e.metaKey) {
+                      e.preventDefault();
+                      if (this.locked) {
+                          this.showNotification?.('🔒 Patch is locked');
+                          return;
+                      }
+                      this.pasteModules();
+                  }
+                  break;
+              
+              case 'z':
+              case 'Z':
+              case 'я':
+              case 'Я':
+                  if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+                      e.preventDefault();
+                      this.undoManager?.undo();
+                  } else if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+                      e.preventDefault();
+                      this.undoManager?.redo();
+                  }
+                  break;
+              
+              case 'y':
+              case 'Y':
+              case 'н':
+              case 'Н':
+                  if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+                      e.preventDefault();
+                      this.undoManager?.redo();
+                  }
+                  break;
+              
+              case 'd':
+              case 'D':
+              case 'в':
+              case 'В':
+                  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                      return;
+                  }
+                  e.preventDefault();
+                  this.designSettings.toggle();
+                  break;
+              
+              case 'm':
+              case 'M':
+              case 'ь':
+              case 'Ь':
+                  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                      return;
+                  }
+                  e.preventDefault();
+                  this.minimap?.toggle();
+                  this.bottomBar?.refreshState?.();
+                  break;
+          }
+      });
+  }
+
+  /**
+   * Скопировать выбранные модулы в буфер обмена.
+   */
+  copySelectedModules() {
+      if (this.selectedModules.size === 0) {
+          this.showNotification?.('⚠️ No modules selected');
+          return;
       }
+      
+      const modules = this.getSelectedModules();
+      
+      // Сериализуем модулы
+      const serializedModules = modules.map(module => {
+          const parameters = this.collectModuleParameters(module);
+          return {
+              name: module.jsonName || module.type,
+              library: module.library,
+              id: module.jsonId,
+              type: module.typeID || 0,
+              parameters: JSON.stringify(parameters),
+              modes: [],
+              area: (module.layer || 'voice').toUpperCase(),
+              hpos: module.gridX,
+              vpos: module.gridY,
+              customColor: module.customColor,
+              midiMappings: this._collectMidiMappings(module),
+          };
+      });
+      
+      // Собираем внутренние кабели (между выбранными модулями)
+      const selectedModuleIds = new Set(modules.map(m => m.jsonId));
+      const internalCables = this.patchManager.cables
+          .filter(cable => {
+              const fromId = cable.fromJack?.parentModule?.jsonId;
+              const toId = cable.toJack?.parentModule?.jsonId;
+              return selectedModuleIds.has(fromId) && selectedModuleIds.has(toId);
+          })
+          .map(cable => {
+              const fromModule = cable.fromJack.parentModule;
+              const toModule = cable.toJack.parentModule;
+              const fromConnectorIndex = this.getComponentJsonId(cable.fromJack);
+              const toConnectorIndex = this.getComponentJsonId(cable.toJack);
+              const fromPin = cable.fromJack.constructor?.name === 'Output' ? 'out' : 'in';
+              const toPin = cable.toJack.constructor?.name === 'Input' ? 'in' : 'out';
+              
+              return {
+                  from: {
+                      module: fromModule.jsonName || fromModule.type,
+                      id: fromModule.jsonId,
+                      jack: fromConnectorIndex,
+                      pin: fromPin,
+                  },
+                  to: {
+                      module: toModule.jsonName || toModule.type,
+                      id: toModule.jsonId,
+                      jack: toConnectorIndex,
+                      pin: toPin,
+                  },
+                  color: cable.typeColor,
+                  customColor: cable.visualColor,
+                  type: 'out-in',
+                  area: (fromModule.layer || 'voice').toUpperCase(),
+              };
+          });
+      
+      this.clipboard = {
+          modules: serializedModules,
+          cables: internalCables,
+      };
+      
+      this.showNotification?.(`📋 Copied ${modules.length} module(s)`);
+  }
 
-      switch (e.key) {
-        case 'Delete':
-        case 'Del':
-            if (this.locked) {
-                this.showNotification?.('🔒 Patch is locked');
-                return;
-            }
-            if (this.selectedSticker) {
-                this.removeSticker(this.selectedSticker);
-            } else {
-                this.deleteSelectedModule();
-            }
-            break;
-        case 'Escape':
-            this.deselectModule();
-            this.deselectSticker();
-            break;
-        case 'z':
-        case 'Z':
-        case 'я':
-        case 'Я':
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
-                e.preventDefault();
-                this.undoManager?.undo();
-            } else if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
-                e.preventDefault();
-                this.undoManager?.redo();
-            }
-            break;
-        case 'y':
-        case 'Y':
-        case 'н':
-        case 'Н':
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
-                e.preventDefault();
-                this.undoManager?.redo();
-            }
-            break;
-        case 'd':
-        case 'D':
-        case 'в':
-        case 'В':  // русская раскладка
-            // Не открывать если в поле ввода
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-                return;
-            }
-            e.preventDefault();
-            this.designSettings.toggle();
-            break;
-        case 'm':
-        case 'M':
-        case 'ь':
-        case 'Ь':
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-                return;
-            }
-            e.preventDefault();
-            this.minimap?.toggle();
-            this.bottomBar?.refreshState?.();
-            break;
+  /**
+   * Вставить модулы из буфера обмена.
+   */
+  async pasteModules() {
+      if (!this.clipboard || !this.clipboard.modules || this.clipboard.modules.length === 0) {
+          this.showNotification?.('⚠️ Clipboard is empty');
+          return;
       }
-    });
+      
+      // ⭐ Снимок ДО изменения
+      const snapshot = this.exportPatchToJson();
+      
+      this.deselectAllModules();
+      
+      // Карта соответствия старых ID → новые ID
+      const idMap = new Map();
+      
+      // Находим центр масс выбранных модулей (для смещения)
+      const offsetX = 20; // смещение в grid-координатах
+      const offsetY = 20;
+      
+      // Создаём новые модули
+      for (const moduleDef of this.clipboard.modules) {
+          const newId = this.generateJsonId(null);
+          idMap.set(moduleDef.id, newId);
+          
+          // Смещаем позицию
+          const newHpos = moduleDef.hpos + offsetX;
+          const newVpos = moduleDef.vpos + offsetY;
+          
+          // Создаём модуль через PatchLoader
+          const module = await this.patchLoader.createModuleFromDef({
+              ...moduleDef,
+              id: newId,
+              hpos: newHpos,
+              vpos: newVpos,
+          });
+          
+          if (module) {
+              this.selectedModules.add(module);
+              module.setSelected(true);
+          }
+      }
+      
+      // Восстанавливаем внутренние кабели
+      for (const cableDef of this.clipboard.cables) {
+          const newFromId = idMap.get(cableDef.from.id);
+          const newToId = idMap.get(cableDef.to.id);
+          
+          if (newFromId && newToId) {
+              this.patchLoader.createCable({
+                  ...cableDef,
+                  from: { ...cableDef.from, id: newFromId },
+                  to: { ...cableDef.to, id: newToId },
+              });
+          }
+      }
+      
+      this.forceRedraw();
+      this.showNotification?.(`✅ Pasted ${this.clipboard.modules.length} module(s)`);
+      
+      // ⭐ Один шаг Undo на всю вставку
+      this.undoManager?.push('Paste modules', snapshot);
   }
 
-  selectModule(module) {
-    // Снимаем выделение с предыдущего модуля
-    if (this.selectedModule && this.selectedModule !== module) {
-      this.selectedModule.setSelected(false);
-    }
-
-    this.selectedModule = module;
-    module.setSelected(true);
+  /**
+   * Вырезать выбранные модулы (копировать + удалить).
+   */
+  async cutSelectedModules() {
+      this.copySelectedModules();
+      this.deleteSelectedModules();
   }
 
-  deselectModule() {
-    if (this.selectedModule) {
-      this.selectedModule.setSelected(false);
-      this.selectedModule = null;
-    }
+  /**
+   * Начать marquee selection.
+   */
+  startMarquee(worldX, worldY) {
+      this.marquee = {
+          startX: worldX,
+          startY: worldY,
+          endX: worldX,
+          endY: worldY,
+          active: true,
+      };
   }
 
-  deleteSelectedModule() {
-    if (!this.selectedModule) {
-      console.log('No module selected');
-      return;
-    }
+  /**
+   * Обновить marquee.
+   */
+  updateMarquee(worldX, worldY) {
+      if (this.marquee && this.marquee.active) {
+          this.marquee.endX = worldX;
+          this.marquee.endY = worldY;
+          this.forceRedraw();
+      }
+  }
 
-    const moduleName = this.selectedModule.title;
-    const moduleId = this.selectedModule.moduleId;
+  /**
+   * Завершить marquee — выбрать все модули внутри прямоугольника.
+   */
+  endMarquee(addToSelection = false) {
+      if (!this.marquee || !this.marquee.active) return;
+      
+      const { startX, startY, endX, endY } = this.marquee;
+      const x1 = Math.min(startX, endX);
+      const y1 = Math.min(startY, endY);
+      const x2 = Math.max(startX, endX);
+      const y2 = Math.max(startY, endY);
+      
+      if (!addToSelection) {
+          this.deselectAllModules();
+      }
+      
+      // Находим все модули, попадающие в прямоугольник
+      for (const module of this.components) {
+          if (!(module instanceof Panel)) continue;
+          
+          const moduleLeft = module.pixelX;
+          const moduleTop = module.pixelY;
+          const moduleRight = module.pixelX + module.width;
+          const moduleBottom = module.pixelY + module.height;
+          
+          // Модуль попадает в marquee, если его центр внутри
+          const moduleCenterX = (moduleLeft + moduleRight) / 2;
+          const moduleCenterY = (moduleTop + moduleBottom) / 2;
+          
+          if (moduleCenterX >= x1 && moduleCenterX <= x2 &&
+              moduleCenterY >= y1 && moduleCenterY <= y2) {
+              this.selectedModules.add(module);
+              module.setSelected(true);
+          }
+      }
+      
+      this.marquee = null;
+      this.forceRedraw();
+  }
 
-    this.removeModule(this.selectedModule);
-    this.selectedModule = null;
+  /**
+   * Отменить marquee.
+   */
+  cancelMarquee() {
+      this.marquee = null;
+      this.forceRedraw();
+  }
 
+  /**
+   * Выделить модуль.
+   * @param {Panel} module
+   * @param {boolean} addToSelection — если true, добавить к текущему выделению (Shift+клик)
+   */
+  selectModule(module, addToSelection = false) {
+      if (!addToSelection) {
+          this.deselectAllModules();
+      }
+      
+      if (!this.selectedModules.has(module)) {
+          this.selectedModules.add(module);
+          module.setSelected(true);
+          this.forceRedraw();
+      }
+  }
+
+  /**
+   * Снять выделение с модуля.
+   */
+  deselectModule(module) {
+      if (this.selectedModules.has(module)) {
+          this.selectedModules.delete(module);
+          module.setSelected(false);
+          this.forceRedraw();
+      }
+  }
+
+  /**
+   * Снять выделение со всех модулей.
+   */
+  deselectAllModules() {
+      for (const module of this.selectedModules) {
+          module.setSelected(false);
+      }
+      this.selectedModules.clear();
+      this.forceRedraw();
+  }
+
+  /**
+   * Удалить все выбранные модули.
+   */
+  deleteSelectedModules() {
+      if (this.selectedModules.size === 0) {
+          console.log('No modules selected');
+          return;
+      }
+      
+      // ⭐ Снимок ДО изменения
+      const snapshot = this.exportPatchToJson();
+      
+      // Копируем Set, чтобы не мутировать его во время итерации
+      const modulesToDelete = Array.from(this.selectedModules);
+      
+      for (const module of modulesToDelete) {
+          this.removeModule(module, { silent: true });
+      }
+      
+      this.selectedModules.clear();
+      this.forceRedraw();
+      
+      // ⭐ Один шаг Undo на все удаления
+      this.undoManager?.push('Delete modules', snapshot);
+  }
+
+  /**
+   * Получить все выбранные модули.
+   * @returns {Panel[]}
+   */
+  getSelectedModules() {
+      return Array.from(this.selectedModules);
+  }
+
+  /**
+   * Проверить, выделен ли модуль.
+   */
+  isModuleSelected(module) {
+      return this.selectedModules.has(module);
   }
 
   setupCanvas() {

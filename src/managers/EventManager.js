@@ -265,43 +265,55 @@ export class EventManager {
 
     // === ПАНЕЛИ И ИХ ЭЛЕМЕНТЫ ===
     for (let i = this.system.components.length - 1; i >= 0; i--) {
-      const panel = this.system.components[i];
-      if (panel.isPointInsidePanel(worldX, worldY)) {
-        // Проверка элементов панели
-        let elementClicked = false;
-        for (let j = panel.components.length - 1; j >= 0; j--) {
-          const element = panel.components[j];
-          const isJack =
-            element.constructor?.name === 'Input' ||
-            element.constructor?.name === 'Output';
-          if (isJack) continue;
-          if (element.isPointInside(worldX, worldY)) {
-            if (element.handleClick) {
-              const result = element.handleClick(worldX, worldY);
-              elementClicked = true;
-              if (
-                result &&
-                typeof result === 'object' &&
-                result.type === 'component-drag'
-              ) {
-                this.system.draggingComponent = result;
-              }
-              e.preventDefault();
-              return;
+        const panel = this.system.components[i];
+        if (panel.isPointInsidePanel(worldX, worldY)) {
+            // Проверка элементов панели
+            let elementClicked = false;
+            for (let j = panel.components.length - 1; j >= 0; j--) {
+                const element = panel.components[j];
+                const isJack =
+                    element.constructor?.name === 'Input' ||
+                    element.constructor?.name === 'Output';
+                if (isJack) continue;
+                if (element.isPointInside(worldX, worldY)) {
+                    if (element.handleClick) {
+                        const result = element.handleClick(worldX, worldY);
+                        elementClicked = true;
+                        if (
+                            result &&
+                            typeof result === 'object' &&
+                            result.type === 'component-drag'
+                        ) {
+                            this.system.draggingComponent = result;
+                        }
+                        e.preventDefault();
+                        return;
+                    }
+                }
             }
-          }
+            
+            // Клик на фоне панели
+            if (!elementClicked) {
+                // ⭐ Shift+клик — добавить к выделению
+                const addToSelection = e.shiftKey;
+                
+                // Если модуль уже выделен и не Shift — просто начинаем drag
+                if (this.system.isModuleSelected(panel) && !addToSelection) {
+                    const dragResult = panel.startDrag(worldX, worldY, this.system);
+                    if (dragResult) this.system.draggingComponent = dragResult;
+                    e.preventDefault();
+                    return;
+                }
+                
+                // Иначе — обновляем выделение
+                this.system.selectModule(panel, addToSelection);
+                const dragResult = panel.startDrag(worldX, worldY, this.system);
+                if (dragResult) this.system.draggingComponent = dragResult;
+                e.preventDefault();
+                return;
+            }
+            break;
         }
-        // Клик на фоне панели
-        if (!elementClicked) {
-          this.system.deselectModule();
-          this.system.selectModule(panel);
-          const dragResult = panel.startDrag(worldX, worldY, this.system);
-          if (dragResult) this.system.draggingComponent = dragResult;
-          e.preventDefault();
-          return;
-        }
-        break;
-      }
     }
 
     // ⭐ 2. BEHIND-стикеры (клик мимо модулей, но в область подложки)
@@ -325,6 +337,14 @@ export class EventManager {
       this.openContextMenuAtPosition(e.clientX, e.clientY);
       this.system.deselectModule();
       return;
+    }
+
+    // === MARQUEE SELECTION ===
+    // Если клик на пустом месте (не модуль, не джек, не стикер)
+    if (e.button === 0 && !e.shiftKey) {
+        this.system.startMarquee(worldX, worldY);
+        e.preventDefault();
+        return;
     }
   }
 
@@ -419,6 +439,13 @@ export class EventManager {
             this.system.forceRedraw();
         }
 
+        e.preventDefault();
+        return;
+    }
+
+    // === MARQUEE SELECTION ===
+    if (this.system.marquee && this.system.marquee.active) {
+        this.system.updateMarquee(worldX, worldY);
         e.preventDefault();
         return;
     }
@@ -604,6 +631,14 @@ export class EventManager {
       this.canvas.style.cursor = 'default';
       e.preventDefault();
       return;
+    }
+
+    // === MARQUEE SELECTION ===
+    if (this.system.marquee && this.system.marquee.active) {
+        const addToSelection = e.shiftKey;
+        this.system.endMarquee(addToSelection);
+        e.preventDefault();
+        return;
     }
 
     this.canvas.style.cursor = 'default';

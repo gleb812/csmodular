@@ -254,33 +254,49 @@ export class Panel {
     });
   }
 
+// Panel.js — ЗАМЕНИТЬ startDrag целиком
+
   startDrag(startX, startY, systemRef) {
-    if (!this.isPointInsidePanel(startX, startY)) return null;
-
-    this.isDragging = true;
-
-    // ⭐ Используем system.grid
-    const grid = systemRef?.grid;
-    if (!grid) {
-      console.warn('startDrag: no grid in system');
-      return null;
-    }
-
-    // Позиция курсора в grid-координатах (с учётом snap)
-    const snapped = grid.snapToGrid(startX, startY);
-
-    // Запоминаем смещение курсора относительно модуля (в grid-координатах)
-    this.dragOffsetGridX = snapped.gridX - this.gridX;
-    this.dragOffsetGridY = snapped.gridY - this.gridY;
-
-    return {
-      handleDrag: (x, y) => this.handlePanelDrag(x, y, systemRef),
-      endDrag: () => {
-        this.isDragging = false;
-      },
-      type: 'drag',
-      module: this,
-    };
+      if (!this.isPointInsidePanel(startX, startY)) return null;
+      
+      this.isDragging = true;
+      
+      const grid = systemRef?.grid;
+      if (!grid) {
+          console.warn('startDrag: no grid in system');
+          return null;
+      }
+      
+      // ⭐ Запоминаем НАЧАЛЬНУЮ позицию курсора в grid-координатах
+      const snapped = grid.snapToGrid(startX, startY);
+      this._dragStartCursorGridX = snapped.gridX;
+      this._dragStartCursorGridY = snapped.gridY;
+      
+      // ⭐ Запоминаем НАЧАЛЬНУЮ позицию модуля
+      this._dragStartModuleGridX = this.gridX;
+      this._dragStartModuleGridY = this.gridY;
+      
+      // ⭐ Если это group drag — запоминаем начальные позиции всех выбранных модулей
+      const selectedModules = systemRef?.getSelectedModules?.() || [];
+      const groupStartPositions = new Map();
+      
+      if (selectedModules.length > 1 && systemRef.isModuleSelected(this)) {
+          for (const module of selectedModules) {
+              groupStartPositions.set(module, {
+                  startX: module.gridX,
+                  startY: module.gridY,
+              });
+          }
+      }
+      
+      return {
+          handleDrag: (x, y) => this.handlePanelDrag(x, y, systemRef, groupStartPositions),
+          endDrag: () => {
+              this.isDragging = false;
+          },
+          type: 'drag',
+          module: this,
+      };
   }
 
   // Временная отладка в Panel.js
@@ -297,23 +313,86 @@ export class Panel {
     return isInside;
   }
 
-  handlePanelDrag(x, y, systemRef = null) {
+  // Panel.js — ЗАМЕНИТЬ handlePanelDrag целиком
+
+  handlePanelDrag(x, y, systemRef = null, groupStartPositions = null) {
       const sys = systemRef || this.parentSystem;
-      if (sys?.locked) return;  
+      if (sys?.locked) return;
       if (!this.isDragging) return;
+      
       const grid = systemRef?.grid;
       if (!grid) return;
-
+      
+      // ⭐ Текущая позиция курсора в grid-координатах
       const snapped = grid.snapToGrid(x, y);
-      let targetGridX = snapped.gridX - this.dragOffsetGridX;
-      let targetGridY = snapped.gridY - this.dragOffsetGridY;
-
-      // ⭐ Округляем target до разрешённой сетки (multX/multY)
+      
+      // ⭐ Считаем смещение курсора от НАЧАЛЬНОЙ позиции (в grid-единицах)
+      const cursorDeltaX = snapped.gridX - this._dragStartCursorGridX;
+      const cursorDeltaY = snapped.gridY - this._dragStartCursorGridY;
+      
+      // ⭐ Целевая позиция = начальная позиция модуля + смещение курсора
+      let targetGridX = this._dragStartModuleGridX + cursorDeltaX;
+      let targetGridY = this._dragStartModuleGridY + cursorDeltaY;
+      
+      // ⭐ Округляем до разрешённой сетки (multX/multY)
       if (grid.snap) {
           targetGridX = Math.round(targetGridX / grid.multX) * grid.multX;
           targetGridY = Math.round(targetGridY / grid.multY) * grid.multY;
       }
-
+      
+      // ⭐ Group drag: перемещаем все выбранные модули
+      if (groupStartPositions && groupStartPositions.size > 1) {
+          const deltaX = targetGridX - this._dragStartModuleGridX;
+          const deltaY = targetGridY - this._dragStartModuleGridY;
+          
+          // Проверяем коллизии ТОЛЬКО для основного модуля
+          if (systemRef && this.layer) {
+              const canMove = systemRef.isGridCellFree(
+                  this.layer,
+                  targetGridX,
+                  targetGridY,
+                  this.gridWidth,
+                  this.gridHeight,
+                  this,
+              );
+              if (!canMove) return;
+              
+              // SOFT LIMIT
+              const sane = systemRef.layerManager?.checkSaneDistance(
+                  this.layer,
+                  targetGridX,
+                  targetGridY,
+                  this.gridWidth,
+                  this.gridHeight,
+                  this,
+              );
+              if (sane && !sane.ok) {
+                  const now = performance.now();
+                  if (!systemRef._lastSaneWarnAt || now - systemRef._lastSaneWarnAt > 600) {
+                      systemRef._lastSaneWarnAt = now;
+                      systemRef.showNotification?.(
+                          `📏 Слишком далеко от ближайшего модуля ` +
+                          `(${sane.distance} > ${MAX_SANE_DISTANCE_GRID})`,
+                      );
+                  }
+                  return;
+              }
+          }
+          
+          // Перемещаем все модули синхронно
+          for (const [module, startPositions] of groupStartPositions) {
+              module.gridX = startPositions.startX + deltaX;
+              module.gridY = startPositions.startY + deltaY;
+              module.lastValidGridX = module.gridX;
+              module.lastValidGridY = module.gridY;
+              module.setDirty(true);
+          }
+          systemRef.minimap?._markDirty();
+          
+          return;
+      }
+      
+      // ⭐ Одиночный drag (старая логика, но с новым расчётом)
       if (systemRef && this.layer) {
           const canMove = systemRef.isGridCellFree(
               this.layer,
@@ -323,10 +402,9 @@ export class Panel {
               this.gridHeight,
               this,
           );
-
           if (!canMove) return;
-
-          // ⭐ SOFT LIMIT: не даём улететь далеко от группы
+          
+          // SOFT LIMIT
           const sane = systemRef.layerManager?.checkSaneDistance(
               this.layer,
               targetGridX,
@@ -335,9 +413,7 @@ export class Panel {
               this.gridHeight,
               this,
           );
-
           if (sane && !sane.ok) {
-              // Throttle уведомления — не чаще 600мс
               const now = performance.now();
               if (!systemRef._lastSaneWarnAt || now - systemRef._lastSaneWarnAt > 600) {
                   systemRef._lastSaneWarnAt = now;
@@ -348,18 +424,18 @@ export class Panel {
               }
               return;
           }
-
+          
           this.gridX = targetGridX;
           this.gridY = targetGridY;
           this.lastValidGridX = targetGridX;
           this.lastValidGridY = targetGridY;
           this.setDirty(true);
-          systemRef.minimap?._markDirty();  
+          systemRef.minimap?._markDirty();
       } else {
           this.gridX = targetGridX;
           this.gridY = targetGridY;
           this.setDirty(true);
-          systemRef.minimap?._markDirty();  
+          systemRef.minimap?._markDirty();
       }
   }
 
