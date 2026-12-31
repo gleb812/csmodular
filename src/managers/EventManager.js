@@ -237,6 +237,19 @@ export class EventManager {
       }
     }
 
+    // === ВЫТАСКИВАНИЕ КОНЦА КАБЕЛЯ ===
+    const endpointHit = this.system.patchManager.checkCableEndpointClick(worldX, worldY);
+    if (endpointHit) {
+      this.system.patchManager.startCableEndpointDrag(
+        endpointHit.cable,
+        endpointHit.endpoint,
+        worldX,
+        worldY
+      );
+      e.preventDefault();
+      return;
+    }
+
     // === ДЖЕК-ПОРТЫ ===
     let jackClicked = false;
     for (let panel of this.system.components) {

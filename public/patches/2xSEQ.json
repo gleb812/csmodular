@@ -5,7 +5,7 @@
       "name": "SEQ16",
       "library": "my-lib",
       "id": 2,
-      "type": "SEQ16",
+      "type": 0,
       "parameters": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -15,23 +15,10 @@
       "midiMappings": []
     },
     {
-      "name": "LFO2",
-      "library": "my-lib",
-      "id": 3,
-      "type": "LFO2",
-      "parameters": "[0,0,110.67250000000003,0,0,0,0]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 10,
-      "vpos": 6,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
       "name": "Noise",
       "library": "my-lib",
       "id": 5,
-      "type": "Noise",
+      "type": 0,
       "parameters": "[0,0,64]",
       "modes": [],
       "area": "VOICE",
@@ -44,7 +31,7 @@
       "name": "Outs2",
       "library": "my-lib",
       "id": 6,
-      "type": "Outs2",
+      "type": 0,
       "parameters": "[0,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -57,7 +44,7 @@
       "name": "SEQ16",
       "library": "my-lib",
       "id": 7,
-      "type": "SEQ16",
+      "type": 0,
       "parameters": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -70,7 +57,7 @@
       "name": "TouchMe2",
       "library": "my-lib",
       "id": 8,
-      "type": "TouchMe2",
+      "type": 0,
       "parameters": "[0,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -83,7 +70,7 @@
       "name": "MixFour",
       "library": "my-lib",
       "id": 9,
-      "type": "MixFour",
+      "type": 0,
       "parameters": "[]",
       "modes": [],
       "area": "VOICE",
@@ -96,7 +83,7 @@
       "name": "EnvR",
       "library": "user",
       "id": 10,
-      "type": "EnvR",
+      "type": 0,
       "parameters": "[0,0,0,0,0,40.187499999999986,0,0,0]",
       "modes": [],
       "area": "VOICE",
@@ -109,7 +96,7 @@
       "name": "FdbkDel",
       "library": "my-lib",
       "id": 11,
-      "type": "FdbkDel",
+      "type": 0,
       "parameters": "[0,0,0,28.75749999999998,32.56749999999998,87.81250000000001]",
       "modes": [],
       "area": "VOICE",
@@ -117,45 +104,22 @@
       "vpos": 31,
       "customColor": null,
       "midiMappings": []
+    },
+    {
+      "name": "LFO",
+      "library": "my-lib",
+      "id": 12,
+      "type": 0,
+      "parameters": "[0,0,64,0,0,0,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 7,
+      "vpos": 7,
+      "customColor": null,
+      "midiMappings": []
     }
   ],
   "cables": [
-    {
-      "from": {
-        "module": "LFO2",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "SEQ16",
-        "id": 2,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "LFO2",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "SEQ16",
-        "id": 7,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
     {
       "from": {
         "module": "SEQ16",
@@ -335,9 +299,72 @@
       "customColor": null,
       "type": "out-in",
       "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "LFO",
+        "id": 12,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 2,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "LFO",
+        "id": 12,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "SEQ16",
+        "id": 7,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
     }
   ],
-  "stickers": [],
+  "stickers": [
+    {
+      "id": "sticker_1_1798639037998",
+      "type": "text",
+      "z": "front",
+      "gridX": 31,
+      "gridY": 23,
+      "gridW": 8,
+      "gridH": 2,
+      "text": "Push here",
+      "fontSize": 16,
+      "fontFamily": "monospace",
+      "textAlign": "left",
+      "lineHeight": 1.3,
+      "padding": 4,
+      "color": "#ffffff",
+      "colorMode": "accent",
+      "marquee": {
+        "enabled": false,
+        "speed": 30,
+        "gap": 40
+      },
+      "bgColor": null,
+      "bgOpacity": 1,
+      "svgString": null,
+      "payload": null
+    }
+  ],
   "design": {
     "lcd": {
       "color": "#d989c9",
@@ -361,6 +388,19 @@
       "snap": false,
       "size": 4
     }
+  },
+  "wavetables": {
+    "ftsize": 4096,
+    "tables": [
+      {
+        "num": 1000,
+        "gen": 10,
+        "params": [
+          1
+        ],
+        "size": 0
+      }
+    ]
   },
   "textpad": ""
 }

@@ -137,6 +137,34 @@ export class PatchManager {
       }
   }
 
+  /**
+   * Начать перетаскивание конца существующего кабеля.
+   * Противоположный конец остаётся в своём джеке.
+   * @param {Cable} cable
+   * @param {'from'|'to'} endpoint — какой конец тащим
+   * @param {number} mouseX
+   * @param {number} mouseY
+   */
+  startCableEndpointDrag(cable, endpoint, mouseX, mouseY) {
+      // Зафиксированный джек — противоположный тащимому концу
+      const fixedJack = (endpoint === 'from') ? cable.toJack : cable.fromJack;
+      if (!fixedJack) return false;
+
+      this.startJack = fixedJack;
+      this.draggingCable = {
+          from: fixedJack,
+          to: { x: mouseX, y: mouseY },
+          isDragging: true,
+          existingCable: cable,   // ⭐ признак «перетаскиваем существующий»
+          endpoint: endpoint,     // какой конец отрываем
+      };
+
+      // Визуально скрываем старый кабель, чтобы не двоился с drag-линией
+      cable.isActive = false;
+      if (this.system) this.system.renderer.invalidate('cables');
+      return true;
+  }
+
   getCablesForJack(jack) {
     return this.cables.filter(
       (cable) => cable.fromJack === jack || cable.toJack === jack,
@@ -287,46 +315,174 @@ export class PatchManager {
     }
   }
 
+  /**
+   * Проверить, можно ли переподключить указанный конец кабеля к новому джеку.
+   * Правила те же, что и для нового соединения, но с учётом того, что второй
+   * конец кабеля уже занят.
+   */
+  _canReconnectEndpoint(cable, newJack, endpoint) {
+      if (!newJack || !newJack.parentModule) return false;
+
+      const fixedJack = (endpoint === 'from') ? cable.toJack : cable.fromJack;
+      if (!fixedJack || !fixedJack.parentModule) return false;
+
+      // Направление: from — всегда output, to — всегда input
+      if (endpoint === 'from' && newJack.direction !== 'output') return false;
+      if (endpoint === 'to'   && newJack.direction !== 'input')  return false;
+
+      // Нельзя в тот же джек, где сейчас сидит зафиксированный конец
+      if (newJack === fixedJack) return false;
+
+      // Нельзя в тот же джек, который мы оторвали (бессмысленно)
+      const draggedJack = (endpoint === 'from') ? cable.fromJack : cable.toJack;
+      if (newJack === draggedJack) return false;
+
+      // Нельзя внутри одного модуля
+      if (fixedJack.parentModule === newJack.parentModule) return false;
+
+      // Нельзя跨层
+      if (fixedJack.parentModule.layer !== newJack.parentModule.layer) return false;
+
+      return true;
+  }
+
+  /**
+   * Проверить, кликнули ли по концу кабеля (рядом с джеком).
+   * Возвращает { cable, endpoint } или null.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} threshold — радиус захвата
+   */
+  checkCableEndpointClick(x, y, threshold = 18) {
+      // Перебираем в обратном порядке — верхние кабели приоритетнее
+      for (let i = this.cables.length - 1; i >= 0; i--) {
+          const cable = this.cables[i];
+          const endpoint = cable.getEndpointAt?.(x, y, threshold);
+          if (endpoint) return { cable, endpoint };
+      }
+      return null;
+  }
+
+  /**
+   * Переподключить конец кабеля к новому джеку.
+   * @param {Cable} cable
+   * @param {BaseJack} newJack
+   * @param {'from'|'to'} endpoint
+   */
+  async reconnectCable(cable, newJack, endpoint) {
+      const oldJack = (endpoint === 'from') ? cable.fromJack : cable.toJack;
+
+      // Если на вход уже что-то подключено — silently убираем старый кабель-конкурент
+      if (endpoint === 'to') {
+          const existingTo = this.cables.find(
+              c => c !== cable && c.toJack === newJack
+          );
+          if (existingTo) {
+              await this.removeCable(existingTo, { silent: true });
+          }
+      }
+
+      // ⭐ Снимок ДО для Undo
+      const snapshot = this.system?.exportPatchToJson?.();
+
+      // Мутация + уведомление подписчиков
+      await this.system.patch.transaction('Reconnect cable', async () => {
+          if (endpoint === 'from') {
+              cable.fromJack = newJack;
+          } else {
+              cable.toJack = newJack;
+          }
+          // тип/цвет кабеля пересчитываем от нового output
+          cable.typeColor = this.determineCableColor(cable.fromJack);
+      });
+
+      // Развязываем старый джек
+      if (oldJack) oldJack.removeCable(cable);
+      // Привязываем новый
+      newJack.addCable(cable);
+      newJack.updateCenterColor(newJack.getEffectiveColor());
+      if (oldJack) oldJack.updateCenterColor(oldJack.getEffectiveColor());
+
+      if (this.system) this.system.renderer.invalidate('cables');
+
+      // Csound-генератор: пересобрать этот кабель
+      if (this.system?.csoundGen) {
+          this.system.csoundGen.removeCable?.({ id: cable.id }); // если есть такая логика
+          this.system.csoundGen.addCable(cable);
+      }
+
+      // UI
+      if (this.system?.recomputeVariantUI) {
+          const affectedModules = [
+              cable.fromJack?.parentModule,
+              cable.toJack?.parentModule,
+              oldJack?.parentModule,
+          ].filter(Boolean);
+          this.system.recomputeVariantUI(affectedModules);
+      }
+
+      // Undo
+      if (this.system?.undoManager && snapshot) {
+          this.system.undoManager.push('Reconnect cable', snapshot);
+      }
+
+      console.log(
+          `🔀 Cable ${cable.id.slice(0, 8)}… reconnected (${endpoint} → ${newJack.label || newJack.id})`
+      );
+  }
+
   endCableDrag(endJack) {
       if (!this.startJack) {
-          //console.log('❌ No start jack');
           this.cancelCableDrag();
           return null;
       }
-      
+
+      // ⭐ ВЕТКА: перетаскивали конец существующего кабеля
+      if (this.draggingCable?.existingCable) {
+          const cable    = this.draggingCable.existingCable;
+          const endpoint = this.draggingCable.endpoint;
+
+          // Восстанавливаем видимость — дальше либо переподключим, либо удалим
+          cable.isActive = true;
+
+          if (endJack && this._canReconnectEndpoint(cable, endJack, endpoint)) {
+              this.reconnectCable(cable, endJack, endpoint);
+              this.cancelCableDrag();
+              return cable;
+          }
+
+          // Отпустили в пустоту / на несовместимый джек → удаляем
+          this.removeCable(cable);
+          this.cancelCableDrag();
+          return null;
+      }
+
+      // === Обычная ветка: создание нового кабеля ===
       if (!endJack) {
-          //console.log('❌ No end jack found');
           this.cancelCableDrag();
           return null;
       }
-      
-      // ⭐ Правильное направление: выход → вход
+
       let fromJack = this.startJack;
-      let toJack = endJack;
-      
-      // Если начали с входа, а закончили на выходе — меняем местами
+      let toJack   = endJack;
+
       if (fromJack.direction === 'input' && toJack.direction === 'output') {
           fromJack = endJack;
-          toJack = this.startJack;
-          //console.log('🔄 Swapped: input → output corrected');
+          toJack   = this.startJack;
       }
-      
-      // Проверяем, что from — выход, to — вход
+
       if (fromJack.direction !== 'output' || toJack.direction !== 'input') {
-          console.log('❌ Invalid connection: from must be output, to must be input');
           this.cancelCableDrag();
           return null;
       }
-      
+
       if (!this.canConnect(fromJack, toJack)) {
-          console.log('Connection not allowed');
           this.cancelCableDrag();
           return null;
       }
-      
+
       const cable = this.addCable(fromJack, toJack);
       this.cancelCableDrag();
-      
       return cable;
   }
   

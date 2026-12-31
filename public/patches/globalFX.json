@@ -42,7 +42,7 @@
     },
     {
       "name": "FXsnd",
-      "library": "user",
+      "library": "my-lib",
       "id": 4,
       "type": 0,
       "parameters": "[0,0,0,0,0,0]",
@@ -55,7 +55,7 @@
     },
     {
       "name": "FXrcv",
-      "library": "user",
+      "library": "my-lib",
       "id": 5,
       "type": 0,
       "parameters": "[]",
@@ -81,7 +81,7 @@
     },
     {
       "name": "FXout",
-      "library": "user",
+      "library": "my-lib",
       "id": 7,
       "type": "FXout",
       "parameters": "[0,0,0,64]",

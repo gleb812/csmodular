@@ -60,6 +60,25 @@ export class Cable {
     }
 
     /**
+     * Определить, по какому концу кабеля кликнули.
+     * Возвращает 'from', 'to' или null, если клик слишком далеко от обоих концов.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} threshold — радиус захвата (px), по умолчанию 18
+     */
+    getEndpointAt(x, y, threshold = 18) {
+        const from = this.getJackCenter(this.fromJack);
+        const to   = this.getJackCenter(this.toJack);
+
+        const dFrom = Math.hypot(x - from.x, y - from.y);
+        const dTo   = Math.hypot(x - to.x,   y - to.y);
+
+        if (dFrom <= threshold && dFrom <= dTo) return 'from';
+        if (dTo   <= threshold && dTo   <  dFrom) return 'to';
+        return null;
+    }
+
+    /**
      * Сбросить кривую в базовое положение (offset = 0).
      */
     resetShape() {
