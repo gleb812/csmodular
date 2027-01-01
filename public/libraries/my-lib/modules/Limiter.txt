@@ -1,0 +1,21 @@
+;@ map CLA001
+opcode Limiter, 0, kkkkk
+kParam1, kSym, kIn1, kIn2, kOut1 xin
+ain1 zar kIn1
+kin2 zkr kIn2
+
+    ; --- mapping tables ---
+    kParam1 += kin2 * 64
+    kParam1 table kParam1, giCLA001
+    ; ----------------------
+if kSym == 1 then
+kBottom = -kParam1 
+else
+kBottom = -1
+endif
+
+aout1 limit ain1, kBottom, kParam1
+; --- module body ---
+; Add your DSP code here
+zaw aout1, kOut1
+endop

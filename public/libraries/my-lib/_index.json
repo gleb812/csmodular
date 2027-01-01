@@ -91,6 +91,12 @@
       "status": "passable"
     },
     {
+      "name": "Limiter",
+      "displayName": "Limiter",
+      "category": "custom",
+      "status": "passable"
+    },
+    {
       "name": "LPF18",
       "displayName": "LPF18",
       "category": "filter",
