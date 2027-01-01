@@ -43,6 +43,12 @@
       "status": "stable"
     },
     {
+      "name": "EnvR",
+      "displayName": "EnvR",
+      "category": "env",
+      "status": "passable"
+    },
+    {
       "name": "FdbkDel",
       "displayName": "FdbkDel",
       "category": "fx",
