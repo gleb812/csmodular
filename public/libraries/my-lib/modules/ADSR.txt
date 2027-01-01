@@ -1,8 +1,8 @@
 ;@ map ENVtim ENVlev
-opcode ADSR, 0, kkkkkkkkk
-kA, kD, kS, kR, kKB, kIn2, kIn1, kOut1, kOut2 xin
-ain2 zar kIn2
-kin1 zkr kIn1
+opcode ADSR, 0, kkkkkkkk
+kA, kD, kS, kR, kIn1, kIn2, kOut1, kOut2 xin
+ain1 zar kIn1
+kin2 zkr kIn2
 
     ; --- mapping tables ---
     kA table kA, giENVtim
@@ -21,12 +21,8 @@ kD /= 1000
 kS /= 127
 kR /= 1000
 
-kGate = kin1
+kGate = kin2
 
-	if kKB!= 1 goto NoKB
-		kGate += gkGate
-		kGate limit kGate, -1, 1
-NoKB:
 		kTime0 = kTime
 		kEnv0 = kEnv
 Next:
@@ -87,7 +83,7 @@ Release:
 		kEnv0 = 0
 		kTime0 = 0
 EnvOut:
-aout1 = ain2 * kEnv
+aout1 = ain1 * kEnv
 kout2 = kEnv
 zaw aout1, kOut1
 zkw kout2, kOut2

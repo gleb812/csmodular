@@ -10,20 +10,10 @@ export const ADSRModule = {
     originalName: 'ADSR',
     tooltip: 'ADSR',
     customColor: null,
-    params: [4, 5, 6, 7, 8],
-    inputs: [1, 2],
+    params: [4, 5, 6, 7],
+    inputs: [2, 1],
     outputs: [3, 13],
     components: [
-        {
-                "componentType": "Input",
-                "id": "1",
-                "x": 5,
-                "y": 30,
-                "jackType": "control",
-                "bandwidth": "dynamic",
-                "ConnectorName": "",
-                "ConnectorIndex": 0
-        },
         {
                 "componentType": "Input",
                 "id": "2",
@@ -89,18 +79,6 @@ export const ADSRModule = {
                 "csoundName": "R"
         },
         {
-                "componentType": "ButtonText",
-                "id": "8",
-                "x": 5,
-                "y": 20,
-                "width": 20,
-                "height": 10,
-                "text": "KB",
-                "initialState": false,
-                "mode": "toggle",
-                "csoundName": "KB"
-        },
-        {
                 "componentType": "TextLabel",
                 "id": "9",
                 "x": 70,
@@ -136,6 +114,16 @@ export const ADSRModule = {
                 "componentType": "Output",
                 "id": "13",
                 "x": 40,
+                "y": 30,
+                "jackType": "control",
+                "bandwidth": "dynamic",
+                "ConnectorName": "",
+                "ConnectorIndex": 0
+        },
+        {
+                "componentType": "Input",
+                "id": "1",
+                "x": 5,
                 "y": 30,
                 "jackType": "control",
                 "bandwidth": "dynamic",
