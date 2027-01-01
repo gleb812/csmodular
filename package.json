@@ -11,9 +11,12 @@
     "tauri": "tauri",
     "bridge": "node bridge/csp-bridge.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
+    "@csound/browser": "^7.0.0-beta33",
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.12.1",
     "concurrently": "^8.2.2",
     "terser": "^5.51.2",
