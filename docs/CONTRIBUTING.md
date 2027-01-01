@@ -119,5 +119,26 @@ public/libraries/<lib>/
 ```
 
 `_meta.json` is optional but recommended. `_index.json` is **required** — `stableModulesOnly` (vite plugin) reads it to filter what ships.
+
+## Testing
+
+The project includes automated tests to ensure stability of the core architecture and module definitions.
+
+### Running tests
+
+Run all Node.js tests (Vitest)
+Includes: bus planner, patch serialization, factory patches validation, and module static validation
+```
+npm test
+```
+Run browser-based smoke tests (Playwright)
+Tests the built app: splash screen, module addition, cable connection, Csound compilation, and error handling
+```
+npm run test:browser
+
 ```
 
+### What is tested
+- **Module Validation**: Every module in `public/libraries/` is checked for file existence, opcode argument count consistency, valid component IDs, and mapping table presence.
+- **Factory Patches**: All built-in patches are validated to ensure they only reference existing, shippable (`stable`/`passable`) modules with correct jack connections.
+- **Csound Engine**: Compilation failures are correctly caught and reported without crashing the engine loop.

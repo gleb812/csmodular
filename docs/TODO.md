@@ -172,19 +172,9 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 ## 🧪 Quality
 
 ### Tests (`Vitest` + `jsdom`)
-- [ ] `ModuleFactory.createModule`
-- [ ] `PatchManager.addCable`
-- [ ] `LayerManager.isGridCellFree` / `findFreeSpace` (with `stepX/stepY`)
-- [ ] `Grid.snapToGrid` (snap on/off, multX/multY)
 - [ ] `CsoundGenerator.formatModuleLine`
-- [ ] `CsoundGenerator.addModule` / `removeModule`
 - [ ] `CsoundGenerator._loadUdoByPath` (library / builtin, HTML fallback)
 - [ ] `libraryStore.loadModule` / `loadUdo` / `saveModule` / `removeModule` (web + Tauri mocks)
-- [ ] `ModuleFactory.loadModule` (collision across libraries, `library` field injected)
-- [ ] `PatchLoader.loadPatch` (v2 with `library`, v1 fallback)
-- [ ] `Theme` methods (`getCableWidth`, `getGridStyle`)
-- [ ] `removeModuleFromLayer` (multi-layer search)
-- [ ] `ComponentRegistry` — round-trip serialize/deserialize for each type (incl. `mappingTable`)
 
 ### Refactoring
 - [ ] Extract `CsoundEngine` into separate package
@@ -198,23 +188,6 @@ Roadmap for the alpha and beyond. Done items are removed, not struck through.
 - [ ] **`ModuleFactory` keyed by `<lib>/<type>`** — proper collision handling (currently first-wins)
 
 ### Documentation
-
-
-## 🐛 Known issues (app)
-
-- [ ] Cable over LED erased on LED redraw (fixed via overlayCanvas — verify)
-- [ ] `CsoundEngine._ledValues` not cleared on `stop()` — stale values 1–2 frames
-- [ ] Fast LED toggling uneven (`setInterval(50ms)`)
-- [ ] `led_rms` signed — intentional; `led_peak` variant in TODO
-- [ ] `PATCH_LOAD`: on error — may leave partially loaded patch
-- [ ] `setLayer` — module may lose `customColor` on layer switch (verify)
-- [ ] FX stripe may overlap content on modules with `customColor` (verify)
-- [ ] `getLayerAtPoint` always returns `'voice'` — old code may depend on `y`
-- [ ] `sourceComponentId` missing in old modules — LED/MiniVU disabled
-- [ ] `bandwidth` missing in old modules — defaults to `dynamic`, static jacks may have changed
-- [ ] `tableByMode` missing in old modules — `TextField` falls back to `tableName` or raw
-- [ ] `formatModuleLine` uses `moduleDef.params` — not recalculated
-- [ ] Module call order — insertion order, not topological
 
 ## 📝 Notes
 
