@@ -1,5 +1,5 @@
 {
-  "filename": "test.json",
+  "filename": "export.json",
   "modules": [
     {
       "name": "MultiSaw",
@@ -9,8 +9,8 @@
       "parameters": "[0,0,64,0,64,0,64]",
       "modes": [],
       "area": "VOICE",
-      "hpos": 11,
-      "vpos": 7,
+      "hpos": 12,
+      "vpos": 10,
       "customColor": null,
       "midiMappings": []
     },
@@ -19,24 +19,11 @@
       "library": "my-lib",
       "id": 2,
       "type": 0,
-      "parameters": "[0,0,0,0,0,64,64,15.89874999999998,0]",
+      "parameters": "[0,0,0,0,0,64,64,15.89874999999998]",
       "modes": [],
       "area": "VOICE",
       "hpos": 14,
       "vpos": 13,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
-      "name": "CVGate",
-      "library": "my-lib",
-      "id": 3,
-      "type": 0,
-      "parameters": "[]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 5,
-      "vpos": 23,
       "customColor": null,
       "midiMappings": []
     },
@@ -61,8 +48,8 @@
       "parameters": "[]",
       "modes": [],
       "area": "FX",
-      "hpos": 47,
-      "vpos": 6,
+      "hpos": 19,
+      "vpos": 25,
       "customColor": "#606060",
       "midiMappings": []
     },
@@ -70,12 +57,12 @@
       "name": "PingPong",
       "library": "my-lib",
       "id": 6,
-      "type": "PingPong",
+      "type": 0,
       "parameters": "[0,0,0,27.328749999999964,64,64]",
       "modes": [],
       "area": "FX",
-      "hpos": 47,
-      "vpos": 9,
+      "hpos": 19,
+      "vpos": 28,
       "customColor": "#606060",
       "midiMappings": []
     },
@@ -83,12 +70,12 @@
       "name": "FXout",
       "library": "my-lib",
       "id": 7,
-      "type": "FXout",
+      "type": 0,
       "parameters": "[0,0,0,64]",
       "modes": [],
       "area": "FX",
-      "hpos": 47,
-      "vpos": 12,
+      "hpos": 19,
+      "vpos": 31,
       "customColor": "#606060",
       "midiMappings": []
     },
@@ -96,12 +83,25 @@
       "name": "Outs2",
       "library": "my-lib",
       "id": 8,
-      "type": "Outs2",
+      "type": 0,
       "parameters": "[0,0,0,0]",
       "modes": [],
       "area": "VOICE",
-      "hpos": 32,
-      "vpos": 22,
+      "hpos": 19,
+      "vpos": 20,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "MIDIin",
+      "library": "my-lib",
+      "id": 9,
+      "type": 0,
+      "parameters": "[]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 7,
+      "vpos": 7,
       "customColor": null,
       "midiMappings": []
     }
@@ -127,42 +127,6 @@
     },
     {
       "from": {
-        "module": "CVGate",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "ADSR",
-        "id": 2,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "CVGate",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "MultiSaw",
-        "id": 1,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
         "module": "ADSR",
         "id": 2,
         "jack": 0,
@@ -178,42 +142,6 @@
       "customColor": null,
       "type": "out-in",
       "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "PingPong",
-        "id": 6,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "FXout",
-        "id": 7,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "FX"
-    },
-    {
-      "from": {
-        "module": "PingPong",
-        "id": 6,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "FXout",
-        "id": 7,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "FX"
     },
     {
       "from": {
@@ -250,6 +178,60 @@
       "customColor": null,
       "type": "out-in",
       "area": "FX"
+    },
+    {
+      "from": {
+        "module": "PingPong",
+        "id": 6,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "FXout",
+        "id": 7,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "FX"
+    },
+    {
+      "from": {
+        "module": "MIDIin",
+        "id": 9,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "ADSR",
+        "id": 2,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "MIDIin",
+        "id": 9,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "MultiSaw",
+        "id": 1,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
     }
   ],
   "stickers": [],
@@ -276,6 +258,19 @@
       "snap": false,
       "size": 4
     }
+  },
+  "wavetables": {
+    "ftsize": 4096,
+    "tables": [
+      {
+        "num": 1000,
+        "gen": 10,
+        "params": [
+          1
+        ],
+        "size": 4096
+      }
+    ]
   },
   "textpad": ""
 }

@@ -85,8 +85,7 @@ cat dist/libraries/<lib>/_index.json    # <Name> with your status?
 ## Step 6 — Git
 
 ```bash
-git add public/libraries/<lib>/
-git add public/libraries/_index.json
+git add public/libraries/my-lib/ public/libraries/_index.json
 git commit -m "Add <lib>/<Name> module (<status>)"
 git push
 ```

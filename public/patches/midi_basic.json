@@ -5,7 +5,7 @@
       "name": "MultiSaw",
       "library": "my-lib",
       "id": 1,
-      "type": "MultiSaw",
+      "type": 0,
       "parameters": "[0,0,64,0,64,0,25.899999999999977]",
       "modes": [],
       "area": "VOICE",
@@ -15,46 +15,64 @@
       "midiMappings": []
     },
     {
-      "name": "ADSR",
-      "library": "my-lib",
-      "id": 2,
-      "type": "ADSR",
-      "parameters": "[0,0,0,0,0,64,64,14.946249999999981,0]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 27,
-      "vpos": 21,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
-      "name": "CVGate",
-      "library": "my-lib",
-      "id": 3,
-      "type": "CVGate",
-      "parameters": "[]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 36,
-      "vpos": 26,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
       "name": "Outs2",
       "library": "my-lib",
       "id": 4,
-      "type": "Outs2",
+      "type": 0,
       "parameters": "[0,0,0,0]",
       "modes": [],
       "area": "VOICE",
-      "hpos": 45,
-      "vpos": 23,
+      "hpos": 36,
+      "vpos": 24,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "MIDIin",
+      "library": "my-lib",
+      "id": 5,
+      "type": 0,
+      "parameters": "[]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 17,
+      "vpos": 15,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "ADSR",
+      "library": "my-lib",
+      "id": 6,
+      "type": 0,
+      "parameters": "[0,0,0,0,0,63.0475,64,63.0475]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 30,
+      "vpos": 21,
       "customColor": null,
       "midiMappings": []
     }
   ],
   "cables": [
+    {
+      "from": {
+        "module": "MIDIin",
+        "id": 5,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "MultiSaw",
+        "id": 1,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
     {
       "from": {
         "module": "MultiSaw",
@@ -64,8 +82,8 @@
       },
       "to": {
         "module": "ADSR",
-        "id": 2,
-        "jack": 1,
+        "id": 6,
+        "jack": 0,
         "pin": "in"
       },
       "color": "#ef4444",
@@ -75,44 +93,8 @@
     },
     {
       "from": {
-        "module": "CVGate",
-        "id": 3,
-        "jack": 1,
-        "pin": "out"
-      },
-      "to": {
         "module": "ADSR",
-        "id": 2,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "CVGate",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "MultiSaw",
-        "id": 1,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#3b82f6",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "ADSR",
-        "id": 2,
+        "id": 6,
         "jack": 0,
         "pin": "out"
       },
@@ -120,6 +102,42 @@
         "module": "Outs2",
         "id": 4,
         "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "MIDIin",
+        "id": 5,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "ADSR",
+        "id": 6,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "ADSR",
+        "id": 6,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "Outs2",
+        "id": 4,
+        "jack": 1,
         "pin": "in"
       },
       "color": "#ef4444",
@@ -152,6 +170,19 @@
       "snap": false,
       "size": 4
     }
+  },
+  "wavetables": {
+    "ftsize": 4096,
+    "tables": [
+      {
+        "num": 1000,
+        "gen": 10,
+        "params": [
+          1
+        ],
+        "size": 0
+      }
+    ]
   },
   "textpad": ""
 }

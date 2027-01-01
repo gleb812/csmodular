@@ -19,37 +19,11 @@
       "library": "my-lib",
       "id": 2,
       "type": 0,
-      "parameters": "[0,0,64,0,64,0,64]",
+      "parameters": "[0,0,64,0,64,0,62.094999999999985]",
       "modes": [],
       "area": "VOICE",
       "hpos": 29,
       "vpos": 10,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
-      "name": "ADSR",
-      "library": "my-lib",
-      "id": 3,
-      "type": 0,
-      "parameters": "[0,0,0,0,1.42875,64,64,31.138749999999973,0]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 22,
-      "vpos": 13,
-      "customColor": null,
-      "midiMappings": []
-    },
-    {
-      "name": "ADSR",
-      "library": "my-lib",
-      "id": 4,
-      "type": 0,
-      "parameters": "[0,0,0,0,0,64,64,37.80624999999998,0]",
-      "modes": [],
-      "area": "VOICE",
-      "hpos": 35,
-      "vpos": 13,
       "customColor": null,
       "midiMappings": []
     },
@@ -117,83 +91,37 @@
       "vpos": 26,
       "customColor": null,
       "midiMappings": []
+    },
+    {
+      "name": "ADSR",
+      "library": "my-lib",
+      "id": 11,
+      "type": 0,
+      "parameters": "[0,0,0,0,0,46.855,8.5725,32.56749999999998]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 22,
+      "vpos": 13,
+      "customColor": "#606060",
+      "midiMappings": []
+    },
+    {
+      "name": "ADSR",
+      "library": "my-lib",
+      "id": 12,
+      "type": 0,
+      "parameters": "[0,0,0,0,0,46.855,8.5725,32.56749999999998]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 35,
+      "vpos": 13,
+      "customColor": "#606060",
+      "midiMappings": []
     }
   ],
   "cables": [
     {
       "from": {
-        "module": "MultiSaw",
-        "id": 2,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "ADSR",
-        "id": 3,
-        "jack": 1,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "MultiSaw",
-        "id": 2,
-        "jack": 1,
-        "pin": "out"
-      },
-      "to": {
-        "module": "ADSR",
-        "id": 4,
-        "jack": 1,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "ADSR",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "FdbkDel",
-        "id": 6,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
-        "module": "ADSR",
-        "id": 4,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "FdbkDel",
-        "id": 7,
-        "jack": 0,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
         "module": "MixFour",
         "id": 8,
         "jack": 0,
@@ -248,24 +176,6 @@
     },
     {
       "from": {
-        "module": "ADSR",
-        "id": 3,
-        "jack": 0,
-        "pin": "out"
-      },
-      "to": {
-        "module": "MixFour",
-        "id": 8,
-        "jack": 3,
-        "pin": "in"
-      },
-      "color": "#ef4444",
-      "customColor": null,
-      "type": "out-in",
-      "area": "VOICE"
-    },
-    {
-      "from": {
         "module": "FdbkDel",
         "id": 7,
         "jack": 0,
@@ -284,15 +194,33 @@
     },
     {
       "from": {
-        "module": "ADSR",
-        "id": 4,
+        "module": "MultiSaw",
+        "id": 2,
         "jack": 0,
         "pin": "out"
       },
       "to": {
-        "module": "MixFour",
-        "id": 9,
-        "jack": 3,
+        "module": "ADSR",
+        "id": 11,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "ADSR",
+        "id": 11,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "FdbkDel",
+        "id": 6,
+        "jack": 0,
         "pin": "in"
       },
       "color": "#ef4444",
@@ -309,8 +237,8 @@
       },
       "to": {
         "module": "ADSR",
-        "id": 4,
-        "jack": 0,
+        "id": 11,
+        "jack": 1,
         "pin": "in"
       },
       "color": "#3b82f6",
@@ -320,6 +248,42 @@
     },
     {
       "from": {
+        "module": "MultiSaw",
+        "id": 2,
+        "jack": 1,
+        "pin": "out"
+      },
+      "to": {
+        "module": "ADSR",
+        "id": 12,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "ADSR",
+        "id": 12,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "FdbkDel",
+        "id": 7,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#ef4444",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
         "module": "TouchMe2",
         "id": 10,
         "jack": 0,
@@ -327,8 +291,8 @@
       },
       "to": {
         "module": "ADSR",
-        "id": 3,
-        "jack": 0,
+        "id": 12,
+        "jack": 1,
         "pin": "in"
       },
       "color": "#3b82f6",
@@ -450,7 +414,7 @@
         "params": [
           1
         ],
-        "size": 0
+        "size": 4096
       }
     ]
   },

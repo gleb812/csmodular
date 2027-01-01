@@ -1,5 +1,5 @@
 {
-  "filename": "LFO_mod.json",
+  "filename": "export.json",
   "modules": [
     {
       "name": "BUTTLP",
@@ -10,7 +10,7 @@
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
-      "vpos": 11,
+      "vpos": 9,
       "customColor": null,
       "midiMappings": []
     },
@@ -23,7 +23,7 @@
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
-      "vpos": 18,
+      "vpos": 21,
       "customColor": null,
       "midiMappings": []
     },
@@ -36,7 +36,7 @@
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
-      "vpos": 9,
+      "vpos": 7,
       "customColor": null,
       "midiMappings": []
     },
@@ -45,11 +45,11 @@
       "library": "my-lib",
       "id": 4,
       "type": 0,
-      "parameters": "[0,0,76.06916254043583,0,0,0]",
+      "parameters": "[0,0,76.06916254043583,0,0,0,0,0,0]",
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
-      "vpos": 13,
+      "vpos": 16,
       "customColor": null,
       "midiMappings": []
     },
@@ -62,7 +62,33 @@
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
-      "vpos": 16,
+      "vpos": 19,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "LFO",
+      "library": "my-lib",
+      "id": 6,
+      "type": 0,
+      "parameters": "[0,0,35.42499999999998,0,0,1,0,0,0]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 15,
+      "vpos": 11,
+      "customColor": null,
+      "midiMappings": []
+    },
+    {
+      "name": "Xlev",
+      "library": "user",
+      "id": 7,
+      "type": 0,
+      "parameters": "[0,0,0,32.56749999999998]",
+      "modes": [],
+      "area": "VOICE",
+      "hpos": 15,
+      "vpos": 14,
       "customColor": null,
       "midiMappings": []
     }
@@ -106,6 +132,24 @@
     },
     {
       "from": {
+        "module": "Xlev",
+        "id": 5,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "BUTTLP",
+        "id": 1,
+        "jack": 1,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
         "module": "Noise",
         "id": 2,
         "jack": 0,
@@ -124,15 +168,33 @@
     },
     {
       "from": {
-        "module": "Xlev",
-        "id": 5,
+        "module": "LFO",
+        "id": 6,
         "jack": 0,
         "pin": "out"
       },
       "to": {
-        "module": "BUTTLP",
-        "id": 1,
-        "jack": 1,
+        "module": "Xlev",
+        "id": 7,
+        "jack": 0,
+        "pin": "in"
+      },
+      "color": "#3b82f6",
+      "customColor": null,
+      "type": "out-in",
+      "area": "VOICE"
+    },
+    {
+      "from": {
+        "module": "Xlev",
+        "id": 7,
+        "jack": 0,
+        "pin": "out"
+      },
+      "to": {
+        "module": "LFO",
+        "id": 4,
+        "jack": 0,
         "pin": "in"
       },
       "color": "#3b82f6",
@@ -165,6 +227,19 @@
       "snap": false,
       "size": 4
     }
+  },
+  "wavetables": {
+    "ftsize": 4096,
+    "tables": [
+      {
+        "num": 1000,
+        "gen": 10,
+        "params": [
+          1
+        ],
+        "size": 0
+      }
+    ]
   },
   "textpad": ""
 }
