@@ -199,7 +199,11 @@ export class CsoundEngine {
     // ============================================
 
     async recompile() {
-        if (this.state !== 'running' || !this.instance) {
+        // ⭐ Разрешаем вызов из состояния 'error' — это путь восстановления после сбоя.
+        if (!this.instance) {
+            return this.init();
+        }
+        if (this.state !== 'running' && this.state !== 'error') {
             return this.init();
         }
 
@@ -210,31 +214,36 @@ export class CsoundEngine {
 
         try {
             await this.instance.reset();                mark('reset');
-
             await this.instance.setOption('-odac');
-            await this.instance.setOption('-M0');       
-            await this.instance.setOption('-d');    mark('setOptions');
-            await this.instance.setOption('-m0');   
-            // ⭐ Audio buffers (software / hardware)
+            await this.instance.setOption('-M0');
+            await this.instance.setOption('-d');        mark('setOptions');
+            await this.instance.setOption('-m0');
+
             const audioOpts = this.audioOptions || {};
             if (audioOpts.softwareBuffer) {
-                //await this.instance.setOption('-b', String(audioOpts.softwareBuffer));
                 await this.instance.setOption(`-b=${audioOpts.softwareBuffer}`);
             }
             if (audioOpts.hardwareBuffer) {
-                //await this.instance.setOption('-B', String(audioOpts.hardwareBuffer));
                 await this.instance.setOption(`-B=${audioOpts.hardwareBuffer}`);
             }
 
-            const orc = await this.system.csoundGen.generateOrc(); mark('generateOrc');
+            const orc = await this.system.csoundGen.generateOrc(); 
+            mark('generateOrc');
 
-            // Note: @csound/browser readScore() returns Promise<undefined> — no status code.
-            // Do not compare against 0. Rely on try/catch + Csound message channel instead.
-            await this.instance.compileOrc(orc);
+            // ⭐ ПРОВЕРЯЕМ РЕЗУЛЬТАТ compileOrc (точно так же, как в init)
+            const compileResult = await this.instance.compileOrc(orc);
+            mark('compileOrc');
+
+            if (compileResult !== 0) {
+                const msg = `ORC compilation failed (code ${compileResult}). Check console for Csound messages.`;
+                console.error('[CsoundEngine]', msg);
+                this._emitMessage(msg, 'error');
+                this._setState('error', msg);
+                return false; // ⚠️ Возвращаем false при ошибке
+            }
 
             const sco = this.system.csoundGen.generateSco();
             await this.instance.readScore(sco);
-
             await this.instance.start();
             await this._resyncAllControls();            mark('resyncControls');
             await this.setChannel('bpm', this.system?.getBPM?.() ?? 120);
@@ -261,13 +270,17 @@ export class CsoundEngine {
             console.log('[recompile timings]', t, 'orcLen=', orc.length);
             this.lastRecompileMs = dt;
             this.lastRecompileAt = Date.now();
-            return true;
 
+            // ⭐ Если мы были в 'error', успешно возвращаемся в 'running'
+            this._setState('running');
+            return true;
         } catch (e) {
-            console.error('[CsoundEngine] recompile via reset failed:', e);
-            console.log('[CsoundEngine] Falling back to full restart...');
-            await this.stop();
-            return this.init();
+            // ⚠️ Убрали fallback на stop()+init(), который вызывал бесконечный цикл
+            const msg = e?.message || String(e);
+            console.error('[CsoundEngine] recompile failed:', msg);
+            this._emitMessage(msg, 'error');
+            this._setState('error', msg);
+            return false;
         } finally {
             this.isRecompiling = false;
         }

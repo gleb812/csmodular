@@ -55,7 +55,7 @@
     },
     {
       "name": "Xlev",
-      "library": "user",
+      "library": "my-lib",
       "id": 5,
       "type": 0,
       "parameters": "[0,0,0,103.2538767623901]",
@@ -71,7 +71,7 @@
       "library": "my-lib",
       "id": 6,
       "type": 0,
-      "parameters": "[0,0,35.42499999999998,0,0,1,0,0,0]",
+      "parameters": "[0,0,35.42499999999998,0,0,0,0,0,0]",
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
@@ -81,10 +81,10 @@
     },
     {
       "name": "Xlev",
-      "library": "user",
-      "id": 7,
+      "library": "my-lib",
+      "id": 8,
       "type": 0,
-      "parameters": "[0,0,0,32.56749999999998]",
+      "parameters": "[0,0,0,35.42499999999998]",
       "modes": [],
       "area": "VOICE",
       "hpos": 15,
@@ -168,14 +168,14 @@
     },
     {
       "from": {
-        "module": "LFO",
-        "id": 6,
+        "module": "Xlev",
+        "id": 8,
         "jack": 0,
         "pin": "out"
       },
       "to": {
-        "module": "Xlev",
-        "id": 7,
+        "module": "LFO",
+        "id": 4,
         "jack": 0,
         "pin": "in"
       },
@@ -186,14 +186,14 @@
     },
     {
       "from": {
-        "module": "Xlev",
-        "id": 7,
+        "module": "LFO",
+        "id": 6,
         "jack": 0,
         "pin": "out"
       },
       "to": {
-        "module": "LFO",
-        "id": 4,
+        "module": "Xlev",
+        "id": 8,
         "jack": 0,
         "pin": "in"
       },
@@ -237,7 +237,7 @@
         "params": [
           1
         ],
-        "size": 0
+        "size": 4096
       }
     ]
   },
