@@ -104,12 +104,17 @@ def update_package_json(new_version: str) -> None:
 
 def update_cargo_toml(new_version: str) -> None:
     text = CARGO_TOML.read_text(encoding="utf-8")
-    # Only replace the first `version = "..."` inside [package]
-    pattern = re.compile(r'(\[package\][^\[]*?\nversion\s*=\s*)"[^"]+"', re.DOTALL)
-    new_text, count = pattern.subn(rf'\1"{new_version}"', text, count=1)
+    # Ищем version именно в блоке [package]. 
+    # [\s\S]*? нежадно захватывает всё до первой строки, начинающейся с version =
+    pattern = re.compile(r'(\[package\][\s\S]*?)(^version\s*=\s*)"[^"]+"', re.MULTILINE)
+    
+    # Заменяем только первое вхождение (count=1)
+    new_text, count = pattern.subn(rf'\1\2"{new_version}"', text, count=1)
+    
     if count == 0:
         print(f"⚠️  No [package] version found in {CARGO_TOML} — skipped")
         return
+    
     CARGO_TOML.write_text(new_text, encoding="utf-8")
 
 
